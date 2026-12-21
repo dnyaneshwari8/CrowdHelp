@@ -7,6 +7,7 @@ dotenv.config();
 
 // 2. Import other modules AFTER dotenv.config()
 const connectDB = require('./config/db');
+const { seedDemoUsers } = require('./utils/seedDemoUsers');
 const donationRoutes = require('./routes/donationRoutes');
 const authRoutes = require('./routes/authRoutes');
 const adminRoutes = require('./routes/adminRoutes');
@@ -91,6 +92,9 @@ app.use(errorMiddleware);
 const startServer = async () => {
     try {
         await connectDB();
+        if (process.env.SEED_DEMO_USERS !== 'false') {
+            await seedDemoUsers();
+        }
         const PORT = process.env.PORT || 5000;
         app.listen(PORT, () => {
             console.log(`Server is running on http://localhost:${PORT}`);

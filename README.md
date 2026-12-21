@@ -33,6 +33,16 @@ CrowdHelp is a modern, community-driven crowdfunding platform designed to connec
 - **Cloud Storage**: Cloudinary (for images, logos, and certificates).
 - **Email**: Nodemailer (for OTP and notifications).
 
+## 🔑 Default Demo Accounts
+
+These demo accounts are automatically created when the backend starts (unless `SEED_DEMO_USERS=false` is set) and are displayed directly on the **Login** page with Copy, Fill, and Quick Login buttons:
+
+| Role | Email (Username) | Password |
+| --- | --- | --- |
+| **Admin** | `admin@crowdhelp.com` | `adminpassword` |
+| **Verified NGO** | `ngo@careindia.org` | `ngopassword` |
+| **Donor / User** | `user@crowdhelp.com` | `userpassword` |
+
 ## 📦 Installation & Setup
 
 ### Prerequisites

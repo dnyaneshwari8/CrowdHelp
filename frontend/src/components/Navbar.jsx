@@ -183,7 +183,7 @@ const Navbar = () => {
                                         style={styles.profileBtn}
                                     >
                                         <div style={styles.avatar}>
-                                            {user.name[0].toUpperCase()}
+                                            {(user.name || user.email || 'U').charAt(0).toUpperCase()}
                                         </div>
                                         <ChevronDown size={16} />
                                     </button>
@@ -208,18 +208,23 @@ const Navbar = () => {
                                                     <>
                                                         <Link to="/admin" style={styles.dropdownLink}><LayoutDashboard size={16}/> Admin Dashboard</Link>
                                                         <Link to="/admin/ngo-applications" style={styles.dropdownLink}><Building2 size={16}/> NGO Applications</Link>
-                                                        <Link to="/admin/support" style={styles.dropdownLink}><Megaphone size={16}/> Support Messages</Link>
+                                                        <Link to="/admin/ngo-management" style={styles.dropdownLink}><Shield size={16}/> Partner NGOs</Link>
+                                                        <Link to="/admin/campaigns" style={styles.dropdownLink}><Megaphone size={16}/> Campaigns</Link>
+                                                        <Link to="/admin/support" style={styles.dropdownLink}><Bell size={16}/> Support Messages</Link>
                                                         <Link to="/admin/audit-logs" style={styles.dropdownLink}><Shield size={16}/> Audit Logs</Link>
                                                     </>
-                                                ) : user.role === 'NGO' ? (
+                                                ) : user.role === 'NGO' && user.ngoStatus === 'APPROVED' ? (
                                                     <>
                                                         <Link to="/ngo/dashboard" style={styles.dropdownLink}><LayoutDashboard size={16}/> NGO Dashboard</Link>
                                                         <Link to="/ngo/my-campaigns" style={styles.dropdownLink}><PlusCircle size={16}/> My Campaigns</Link>
+                                                        <Link to="/profile" style={styles.dropdownLink}><UserIcon size={16}/> My Profile</Link>
                                                     </>
                                                 ) : (
                                                     <>
                                                         <Link to="/profile" style={styles.dropdownLink}><UserIcon size={16}/> My Profile</Link>
+                                                        <Link to="/donations" style={styles.dropdownLink}><Heart size={16}/> My Donations</Link>
                                                         <Link to="/favorites" style={styles.dropdownLink}><Heart size={16}/> Favorites</Link>
+                                                        <Link to="/apply-ngo" style={styles.dropdownLink}><Building2 size={16}/> {user.ngoStatus === 'PENDING' ? 'NGO Status' : 'Become an NGO'}</Link>
                                                     </>
                                                 )}
                                                 
@@ -269,7 +274,16 @@ const Navbar = () => {
                             {user ? (
                                 <>
                                     <div style={styles.dropdownDivider}></div>
+                                    {user.role === 'ADMIN' && (
+                                        <li><Link to="/admin" style={styles.mobileLink}>Admin Dashboard</Link></li>
+                                    )}
+                                    {user.role === 'NGO' && user.ngoStatus === 'APPROVED' && (
+                                        <li><Link to="/ngo/dashboard" style={styles.mobileLink}>NGO Dashboard</Link></li>
+                                    )}
                                     <li><Link to="/profile" style={styles.mobileLink}>My Profile</Link></li>
+                                    <li><Link to="/donations" style={styles.mobileLink}>My Donations</Link></li>
+                                    <li><Link to="/favorites" style={styles.mobileLink}>Favorites</Link></li>
+                                    <li><Link to="/notifications" style={styles.mobileLink}>Notifications</Link></li>
                                     <li><button onClick={logoutUser} style={styles.mobileLogout}>Logout</button></li>
                                 </>
                             ) : (

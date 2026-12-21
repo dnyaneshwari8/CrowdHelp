@@ -12,7 +12,8 @@ const userSchema = new mongoose.Schema({
         required: [true, 'Please provide your email'],
         unique: true,
         lowercase: true,
-        trim: true
+        trim: true,
+        match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Please provide a valid email address']
     },
     phone: {
         type: String,
@@ -48,8 +49,31 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false
     },
-    otp: String,
-    otpExpires: Date,
+    otp: {
+        type: String,
+        select: false
+    },
+    otpExpires: {
+        type: Date,
+        select: false
+    },
+    otpAttempts: {
+        type: Number,
+        default: 0,
+        select: false
+    },
+    resetTokenHash: {
+        type: String,
+        select: false
+    },
+    resetTokenExpires: {
+        type: Date,
+        select: false
+    },
+    passwordChangedAt: {
+        type: Date,
+        select: false
+    },
     isBlocked: {
         type: Boolean,
         default: false
@@ -72,15 +96,27 @@ userSchema.index({ role: 1 });
 userSchema.index({ ngoStatus: 1 });
 userSchema.index({ isVerified: 1 });
 
-// Hash password before saving
+// Hash password before saving and track password change time
 userSchema.pre('save', async function() {
     if (!this.isModified('password')) return;
     this.password = await bcrypt.hash(this.password, 12);
+    if (!this.isNew) {
+        this.passwordChangedAt = new Date(Date.now() - 1000);
+    }
 });
 
 // Method to compare password
 userSchema.methods.comparePassword = async function(candidatePassword, userPassword) {
     return await bcrypt.compare(candidatePassword, userPassword);
+};
+
+// Check whether user changed password after the JWT was issued
+userSchema.methods.changedPasswordAfter = function(jwtTimestamp) {
+    if (this.passwordChangedAt && jwtTimestamp) {
+        const changedTimestamp = Math.floor(this.passwordChangedAt.getTime() / 1000);
+        return jwtTimestamp < changedTimestamp;
+    }
+    return false;
 };
 
 module.exports = mongoose.model('User', userSchema);

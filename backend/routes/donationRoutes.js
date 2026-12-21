@@ -1,28 +1,26 @@
 const express = require('express');
 const router = express.Router();
 const donationController = require('../controllers/donationController');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, restrictTo } = require('../middleware/authMiddleware');
 
-// Route to create a Razorpay order (Protected)
+// Create a Razorpay order (Protected)
 router.post('/create-order', protect, donationController.createOrder);
 
-// Route to verify Razorpay payment signature
-router.post('/verify-payment', donationController.verifyPayment);
+// Verify Razorpay payment signature (Protected & Idempotent)
+router.post('/verify-payment', protect, donationController.verifyPayment);
 
-// Public leaderboard and donor wall
+// Public leaderboard and donor wall (no emails or anonymous donor leaks)
 router.get('/leaderboard', donationController.getLeaderboard);
 router.get('/donor-wall', donationController.getDonorWall);
 
-// Route to get all successful donations
-router.get('/donations', donationController.getDonations);
+// All successful donations (Admin only)
+router.get('/donations', protect, restrictTo('ADMIN'), donationController.getDonations);
 
-// Route to get current user's donations (Protected)
+// Current user's donations (Protected)
 router.get('/my-donations', protect, donationController.getMyDonations);
 
-// Route to download a receipt PDF
-router.get('/download-receipt/:id', donationController.downloadReceipt);
-
-// Route to download a certificate PDF
-router.get('/download-certificate/:id', donationController.downloadCertificate);
+// Download receipt and certificate PDFs (Protected: owner or Admin only)
+router.get('/download-receipt/:id', protect, donationController.downloadReceipt);
+router.get('/download-certificate/:id', protect, donationController.downloadCertificate);
 
 module.exports = router;

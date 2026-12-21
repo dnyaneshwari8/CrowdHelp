@@ -6,17 +6,26 @@ import { Mail, ArrowRight, ArrowLeft, Key } from 'lucide-react';
 const ForgotPassword = () => {
     const [email, setEmail] = useState('');
     const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
+    const [info, setInfo] = useState('');
     const navigate = useNavigate();
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        const cleanEmail = email.trim();
+        if (!cleanEmail) {
+            setError('Please enter your email address.');
+            return;
+        }
         setLoading(true);
+        setError('');
+        setInfo('');
         try {
-            const response = await forgotPassword(email);
-            alert(response.message);
-            navigate('/reset-password', { state: { email } });
-        } catch (error) {
-            alert(error.response?.data?.message || 'Failed to send OTP');
+            const response = await forgotPassword(cleanEmail);
+            setInfo(response.message || 'OTP sent if an account exists for that email.');
+            navigate('/reset-password', { state: { email: cleanEmail, notice: response.message } });
+        } catch (err) {
+            setError(err.response?.data?.message || 'Failed to request password reset. Please try again.');
         } finally {
             setLoading(false);
         }
@@ -33,6 +42,18 @@ const ForgotPassword = () => {
                     <p style={styles.subtitle}>No worries, we'll send you reset instructions.</p>
                 </div>
                 
+                {error && (
+                    <div style={{ background: 'rgba(234,67,53,0.1)', border: '1px solid var(--error)', color: 'var(--error)', padding: '0.75rem 1rem', borderRadius: '12px', marginBottom: '1.25rem', fontSize: '0.85rem' }}>
+                        {error}
+                    </div>
+                )}
+
+                {info && (
+                    <div style={{ background: 'rgba(52,168,83,0.1)', border: '1px solid var(--success)', color: 'var(--success)', padding: '0.75rem 1rem', borderRadius: '12px', marginBottom: '1.25rem', fontSize: '0.85rem' }}>
+                        {info}
+                    </div>
+                )}
+
                 <form onSubmit={handleSubmit} style={styles.form}>
                     <div style={styles.inputWrapper}>
                         <Mail size={18} style={styles.icon}/>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { fetchCampaigns } from '../services/api';
+import { fetchCampaigns, fetchLeaderboard } from '../services/api';
 import CampaignCard from '../components/CampaignCard';
 import Skeleton from '../components/Skeleton';
 import { 
@@ -24,15 +24,30 @@ import {
 
 const Home = () => {
     const [featured, setFeatured] = useState([]);
+    const [platformStats, setPlatformStats] = useState({
+        totalRaised: 0,
+        totalDonations: 0,
+        totalDonors: 0,
+        activeCampaigns: 0
+    });
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         const loadFeatured = async () => {
             try {
-                const res = await fetchCampaigns();
-                if (res?.data?.campaigns) {
-                    setFeatured(res.data.campaigns.slice(0, 3));
+                const [campRes, leaderRes] = await Promise.all([
+                    fetchCampaigns({ limit: 3 }),
+                    fetchLeaderboard().catch(() => null)
+                ]);
+                if (campRes?.data?.campaigns) {
+                    setFeatured(campRes.data.campaigns.slice(0, 3));
                 }
+                setPlatformStats({
+                    totalRaised: leaderRes?.data?.stats?.totalRaised || 0,
+                    totalDonations: leaderRes?.data?.stats?.totalDonations || 0,
+                    totalDonors: leaderRes?.data?.stats?.totalDonors || 0,
+                    activeCampaigns: campRes?.total || 0
+                });
             } catch (error) {
                 console.error('Failed to load featured campaigns:', error.message);
             } finally {
@@ -43,19 +58,19 @@ const Home = () => {
     }, []);
 
     const categories = [
-        { name: 'Education', icon: <BookOpen size={24}/>, color: '#4285f4' },
-        { name: 'Healthcare', icon: <Stethoscope size={24}/>, color: '#ea4335' },
-        { name: 'Environment', icon: <Leaf size={24}/>, color: '#34a853' },
-        { name: 'Disaster Relief', icon: <Zap size={24}/>, color: '#fbbc04' },
-        { name: 'Animals', icon: <PawPrint size={24}/>, color: '#ff6d00' },
-        { name: 'Community', icon: <Users2 size={24}/>, color: '#9c27b0' },
+        { name: 'Education', value: 'Education', icon: <BookOpen size={24}/>, color: '#4285f4' },
+        { name: 'Health', value: 'Health', icon: <Stethoscope size={24}/>, color: '#ea4335' },
+        { name: 'Environment', value: 'Environment', icon: <Leaf size={24}/>, color: '#34a853' },
+        { name: 'Disaster Relief', value: 'Disaster Relief', icon: <Zap size={24}/>, color: '#fbbc04' },
+        { name: 'Animal Welfare', value: 'Animal Welfare', icon: <PawPrint size={24}/>, color: '#ff6d00' },
+        { name: 'Other', value: 'Other', icon: <Users2 size={24}/>, color: '#9c27b0' },
     ];
 
     const stats = [
-        { label: 'Total Raised', value: '₹2.5Cr+', icon: <Star size={20}/> },
-        { label: 'Happy Donors', value: '50K+', icon: <Heart size={20}/> },
-        { label: 'Verified NGOs', value: '200+', icon: <ShieldCheck size={20}/> },
-        { label: 'Impacted Lives', value: '1M+', icon: <Globe size={20}/> },
+        { label: 'Total Raised', value: `₹${platformStats.totalRaised.toLocaleString('en-IN')}`, icon: <Star size={20}/> },
+        { label: 'Completed Donations', value: platformStats.totalDonations.toLocaleString('en-IN'), icon: <Heart size={20}/> },
+        { label: 'Unique Donors', value: platformStats.totalDonors.toLocaleString('en-IN'), icon: <ShieldCheck size={20}/> },
+        { label: 'Active Campaigns', value: platformStats.activeCampaigns.toLocaleString('en-IN'), icon: <Globe size={20}/> },
     ];
 
     return (
@@ -71,11 +86,8 @@ const Home = () => {
                     >
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '2rem' }}>
                             <div style={styles.badge}>
-                                <Award size={14} /> <span>Trusted by 50,000+ Donors</span>
+                                <Award size={14} /> <span>Verified Community Crowdfunding</span>
                             </div>
-                            <Link to="/login" style={styles.demoBadge}>
-                                <ShieldCheck size={14} /> <span>Demo Logins Available (Admin / NGO / User)</span>
-                            </Link>
                         </div>
                         <h1 style={styles.heroTitle}>
                             Small Acts, <span className="gradient-text">Big Impact</span>. <br />
@@ -105,8 +117,8 @@ const Home = () => {
                             <div style={styles.floatingStat}>
                                 <div style={styles.statIcon}><Heart fill="var(--error)" color="var(--error)"/></div>
                                 <div>
-                                    <p style={styles.statNum}>₹12,450</p>
-                                    <p style={styles.statLabel}>Recent Donation</p>
+                                    <p style={styles.statNum}>₹{platformStats.totalRaised.toLocaleString('en-IN')}</p>
+                                    <p style={styles.statLabel}>Raised on CrowdHelp</p>
                                 </div>
                             </div>
                             <div style={styles.visualImageWrapper}>
@@ -150,16 +162,21 @@ const Home = () => {
                     </div>
                     <div style={styles.categoriesGrid}>
                         {categories.map((cat, i) => (
-                            <motion.div 
+                            <Link
                                 key={i}
-                                whileHover={{ y: -10, backgroundColor: 'var(--bg-surface)' }}
-                                style={styles.categoryCard}
+                                to={`/campaigns?category=${encodeURIComponent(cat.value)}`}
+                                style={{ textDecoration: 'none', color: 'inherit' }}
                             >
-                                <div style={{...styles.categoryIcon, color: cat.color, backgroundColor: `${cat.color}15`}}>
-                                    {cat.icon}
-                                </div>
-                                <h4 style={styles.categoryName}>{cat.name}</h4>
-                            </motion.div>
+                                <motion.div 
+                                    whileHover={{ y: -8, backgroundColor: 'var(--bg-surface)' }}
+                                    style={styles.categoryCard}
+                                >
+                                    <div style={{...styles.categoryIcon, color: cat.color, backgroundColor: `${cat.color}15`}}>
+                                        {cat.icon}
+                                    </div>
+                                    <h4 style={styles.categoryName}>{cat.name}</h4>
+                                </motion.div>
+                            </Link>
                         ))}
                     </div>
                 </div>
@@ -326,7 +343,7 @@ const styles = {
         gap: '1rem',
         zIndex: 10
     },
-    statIcon: { width: '40px', height: '40px', background: 'rgba(234, 67, 53, 0.1)', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyCenter: 'center' },
+    statIcon: { width: '40px', height: '40px', background: 'rgba(234, 67, 53, 0.1)', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' },
     statNum: { fontWeight: '800', fontSize: '1.1rem', margin: 0 },
     statLabel: { fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 },
     heroBlob: {

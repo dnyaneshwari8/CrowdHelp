@@ -4,6 +4,8 @@ import { login } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { Mail, Lock, ArrowRight, ShieldCheck, Building2, UserCheck, KeyRound, Sparkles } from 'lucide-react';
 
+const SHOW_DEMO_PANEL = import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true';
+
 const DEMO_ACCOUNTS = [
     {
         roleName: 'Admin',
@@ -46,23 +48,31 @@ const Login = () => {
     const navigate = useNavigate();
 
     const handleLoginWithCredentials = async (emailToUse, passwordToUse) => {
+        const cleanId = String(emailToUse || '').trim();
+        if (!cleanId || !passwordToUse) {
+            setError('Please enter your email/phone and password.');
+            return;
+        }
         setLoading(true);
         setError('');
         try {
-            const response = await login({ identifier: emailToUse, password: passwordToUse });
-            loginUser(response.data.user, response.token);
-            
-            // Redirect based on role
-            const userRole = response.data.user?.role;
-            if (userRole === 'ADMIN') {
+            const response = await login({ identifier: cleanId, password: passwordToUse });
+            const loggedInUser = response?.data?.user;
+            if (!loggedInUser) {
+                throw new Error('Unexpected response from server.');
+            }
+            loginUser(loggedInUser);
+
+            // Redirect based on role and approval status
+            if (loggedInUser.role === 'ADMIN') {
                 navigate('/admin');
-            } else if (userRole === 'NGO') {
+            } else if (loggedInUser.role === 'NGO' && loggedInUser.ngoStatus === 'APPROVED') {
                 navigate('/ngo/dashboard');
             } else {
                 navigate('/');
             }
         } catch (err) {
-            setError(err.response?.data?.message || 'Login failed. Please check credentials.');
+            setError(err.response?.data?.message || err.message || 'Login failed. Please check credentials.');
         } finally {
             setLoading(false);
         }
@@ -86,10 +96,12 @@ const Login = () => {
             <div style={styles.wrapper}>
                 
                 {/* Main Login Card */}
-                <div className="card" style={styles.card}>
+                <div className="card" style={{ ...styles.card, maxWidth: SHOW_DEMO_PANEL ? '100%' : '460px', margin: SHOW_DEMO_PANEL ? 0 : '0 auto' }}>
                     <div style={styles.header}>
                         <h1 style={styles.title}>Welcome Back</h1>
-                        <p style={styles.subtitle}>Enter your details or choose a demo account below</p>
+                        <p style={styles.subtitle}>
+                            {SHOW_DEMO_PANEL ? 'Enter your details or choose a development demo account' : 'Sign in to continue supporting verified causes'}
+                        </p>
                     </div>
 
                     {error && (
@@ -138,7 +150,8 @@ const Login = () => {
                     </div>
                 </div>
 
-                {/* Demo Credentials Box */}
+                {/* Demo Credentials Box (Development / explicitly enabled only) */}
+                {SHOW_DEMO_PANEL && (
                 <div className="card" style={styles.demoCard}>
                     <div style={styles.demoHeader}>
                         <div style={styles.demoHeaderIcon}><KeyRound size={20} color="var(--primary)" /></div>
@@ -192,9 +205,10 @@ const Login = () => {
                     </div>
 
                     <div style={styles.demoNote}>
-                        💡 <strong>Note:</strong> Registration is instant and does not require Google SMTP or email verification.
+                        <strong>Dev Mode Only:</strong> This demo panel is automatically hidden in production builds.
                     </div>
                 </div>
+                )}
 
             </div>
         </div>

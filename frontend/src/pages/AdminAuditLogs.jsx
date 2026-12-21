@@ -37,11 +37,14 @@ const AuditLogs = () => {
         loadLogs();
     }, []);
 
-    const filteredLogs = logs.filter(log => 
-        log.details.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        log.action.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        log.performedBy?.name.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const filteredLogs = logs.filter((log) => {
+        const q = searchTerm.toLowerCase();
+        return (
+            (log.details || '').toLowerCase().includes(q) ||
+            (log.action || '').toLowerCase().includes(q) ||
+            (log.performedBy?.name || '').toLowerCase().includes(q)
+        );
+    });
 
     const getActionIcon = (action) => {
         if (action.includes('APPROVED')) return <CheckCircle2 size={16} color="var(--success)" />;
@@ -114,8 +117,8 @@ const AuditLogs = () => {
                                     </td>
                                     <td>
                                         <div style={styles.userCell}>
-                                            <span style={styles.userName}>{log.performedBy?.name}</span>
-                                            <span style={styles.userRole}>{log.performedBy?.role}</span>
+                                            <span style={styles.userName}>{log.performedBy?.name || 'System'}</span>
+                                            <span style={styles.userRole}>{log.performedBy?.role || 'SYSTEM'}</span>
                                         </div>
                                     </td>
                                     <td>

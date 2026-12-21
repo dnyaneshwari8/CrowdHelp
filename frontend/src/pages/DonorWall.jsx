@@ -55,10 +55,10 @@ const DonorWall = () => {
                         >
                             <div style={styles.cardTop}>
                                 <div style={styles.avatarWrapper}>
-                                    {donor.donorName === 'Anonymous' ? (
+                                    {donor.isAnonymous || donor.donorName === 'Anonymous Donor' ? (
                                         <div style={styles.anonAvatar}><User size={24}/></div>
                                     ) : (
-                                        <div style={styles.nameAvatar}>{donor.donorName[0]}</div>
+                                        <div style={styles.nameAvatar}>{(donor.donorName || 'D').charAt(0).toUpperCase()}</div>
                                     )}
                                     <div style={styles.heartFloat}><Heart size={12} fill="var(--error)" color="var(--error)"/></div>
                                 </div>

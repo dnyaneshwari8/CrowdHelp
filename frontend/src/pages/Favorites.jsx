@@ -6,14 +6,15 @@ import Spinner from '../components/Spinner';
 const Favorites = () => {
     const [favorites, setFavorites] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
 
     useEffect(() => {
         const loadFavorites = async () => {
             try {
                 const res = await fetchUserProfile();
-                setFavorites(res.data.user.favorites);
-            } catch (error) {
-                console.error('Error fetching favorites:', error);
+                setFavorites(res?.data?.user?.favorites || []);
+            } catch (err) {
+                setError(err.response?.data?.message || 'Error fetching favorites.');
             } finally {
                 setLoading(false);
             }
@@ -21,14 +22,28 @@ const Favorites = () => {
         loadFavorites();
     }, []);
 
+    const handleFavoriteToggle = (campaignId, isFav) => {
+        if (!isFav) {
+            setFavorites((prev) => prev.filter((c) => c._id !== campaignId));
+        }
+    };
+
     if (loading) return <Spinner />;
 
     return (
         <div style={styles.container}>
             <h1>My Favorite Campaigns</h1>
+            {error && (
+                <p style={{ color: 'var(--error)', marginTop: '1rem' }}>{error}</p>
+            )}
             <div style={styles.grid}>
                 {favorites.length > 0 ? favorites.map(campaign => (
-                    <CampaignCard key={campaign._id} campaign={campaign} />
+                    <CampaignCard
+                        key={campaign._id}
+                        campaign={campaign}
+                        initialFavorite={true}
+                        onFavoriteToggle={handleFavoriteToggle}
+                    />
                 )) : (
                     <p>You haven't added any campaigns to your favorites yet.</p>
                 )}

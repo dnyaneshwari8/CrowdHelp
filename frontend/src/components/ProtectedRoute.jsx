@@ -9,7 +9,7 @@ const ProtectedRoute = ({ children }) => {
     if (loading) return <Spinner />;
 
     if (!user) {
-        return <Navigate to="/login" />;
+        return <Navigate to="/login" replace />;
     }
 
     return children;

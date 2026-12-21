@@ -6,39 +6,62 @@ const Success = () => {
     const location = useLocation();
     const { paymentId, amount, donationId } = location.state || {};
 
+    const [error, setError] = React.useState('');
+
     if (!paymentId) {
         return (
-            <div className="card">
+            <div className="card" style={styles.card}>
                 <h2>No payment details found.</h2>
-                <Link to="/">Go Home</Link>
+                <Link to="/" style={styles.homeLink}>Go Home</Link>
             </div>
         );
     }
+
+    const handleReceipt = async () => {
+        setError('');
+        try {
+            await downloadReceipt(donationId);
+        } catch {
+            setError('Could not download receipt right now. Please try again from My Donations.');
+        }
+    };
+
+    const handleCertificate = async () => {
+        setError('');
+        try {
+            await downloadCertificate(donationId);
+        } catch {
+            setError('Could not download certificate right now. Please try again from My Donations.');
+        }
+    };
 
     return (
         <div className="card" style={styles.card}>
             <div style={styles.icon}>✅</div>
             <h2 style={styles.title}>Payment Successful!</h2>
             <p>Thank you for your generous donation.</p>
+
+            {error && (
+                <p style={{ color: 'var(--error)', fontSize: '0.88rem', marginTop: '0.75rem' }}>{error}</p>
+            )}
             
             <div style={styles.details}>
                 <p><strong>Payment ID:</strong> {paymentId}</p>
-                <p><strong>Amount:</strong> ₹{amount}</p>
+                <p><strong>Amount:</strong> ₹{Number(amount || 0).toLocaleString('en-IN')}</p>
             </div>
 
             <div style={styles.actions}>
-                <button 
-                    onClick={() => downloadReceipt(donationId)}
-                    style={styles.downloadBtn}
-                >
-                    Download Receipt
-                </button>
-                <button 
-                    onClick={() => downloadCertificate(donationId)}
-                    style={{...styles.downloadBtn, backgroundColor: '#4CAF50'}}
-                >
-                    Download Certificate
-                </button>
+                {donationId && (
+                    <>
+                        <button onClick={handleReceipt} style={styles.downloadBtn}>
+                            Download Receipt
+                        </button>
+                        <button onClick={handleCertificate} style={{...styles.downloadBtn, backgroundColor: '#4CAF50'}}>
+                            Download Certificate
+                        </button>
+                    </>
+                )}
+                <Link to="/donations" style={styles.homeLink}>View Donation History</Link>
                 <Link to="/" style={styles.homeLink}>Back to Home</Link>
             </div>
         </div>

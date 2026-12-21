@@ -1,14 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const supportController = require('../controllers/supportController');
-const { protect, restrictTo } = require('../middleware/authMiddleware');
+const { protect, optionalProtect, restrictTo } = require('../middleware/authMiddleware');
+const { supportLimiter } = require('../middleware/rateLimitMiddleware');
 
-// Public route to submit support message
-router.post('/submit', (req, res, next) => {
-    // Optional protection: if user is logged in, attach user id
-    // We use a custom version of protect that doesn't fail if no token is provided
-    next();
-}, supportController.submitSupportMessage);
+// Public route to submit support message (attaches req.user when authenticated)
+router.post('/submit', supportLimiter, optionalProtect, supportController.submitSupportMessage);
 
 // Admin only routes
 router.get('/all', protect, restrictTo('ADMIN'), supportController.getAllSupportMessages);

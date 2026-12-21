@@ -11,15 +11,25 @@ const AdminCampaigns = () => {
     const [loading, setLoading] = useState(true);
     const [showModal, setShowModal] = useState(false);
     const [editingCampaign, setEditingCampaign] = useState(null);
-    const [formData, setFormData] = useState({
+    const emptyForm = {
         title: '',
         description: '',
         category: 'Education',
         goalAmount: '',
         startDate: '',
         endDate: ''
-    });
+    };
+    const [formData, setFormData] = useState(emptyForm);
     const [image, setImage] = useState(null);
+    const [error, setError] = useState('');
+
+    const openCreateModal = () => {
+        setEditingCampaign(null);
+        setFormData(emptyForm);
+        setImage(null);
+        setError('');
+        setShowModal(true);
+    };
 
     useEffect(() => {
         if (user) {
@@ -84,24 +94,17 @@ const AdminCampaigns = () => {
             }
             setShowModal(false);
             setEditingCampaign(null);
+            setFormData(emptyForm);
             setImage(null);
-            loadCampaigns();
-            alert('Campaign saved successfully');
-        } catch (error) {
-            console.error('Operation failed:', error);
-            const serverMsg = error.response?.data?.message;
-            const serverErr = error.response?.data?.error;
-            const missingFields = error.response?.data?.missingFields;
-            
+            await loadCampaigns();
+        } catch (err) {
+            const serverMsg = err.response?.data?.message;
+            const missingFields = err.response?.data?.missingFields;
             let msg = serverMsg || 'Operation failed.';
             if (missingFields && missingFields.length > 0) {
                 msg += ` Missing fields: ${missingFields.join(', ')}`;
             }
-            if (serverErr) {
-                msg += ` (Error: ${serverErr})`;
-            }
-            
-            alert(msg);
+            setError(msg);
         } finally {
             setLoading(false);
         }
@@ -113,10 +116,16 @@ const AdminCampaigns = () => {
         <div style={styles.container}>
             <div style={styles.header}>
                 <h1>Manage Campaigns</h1>
-                <button onClick={() => { setEditingCampaign(null); setShowModal(true); }} style={styles.addBtn}>
+                <button onClick={openCreateModal} style={styles.addBtn}>
                     <Plus size={20} /> Create New Campaign
                 </button>
             </div>
+
+            {error && (
+                <div style={{ background: 'rgba(234,67,53,0.1)', border: '1px solid var(--error)', color: 'var(--error)', padding: '0.9rem 1.2rem', borderRadius: '12px', marginBottom: '1.5rem' }}>
+                    {error}
+                </div>
+            )}
 
             <div style={styles.tableWrapper}>
                 <table style={styles.table}>
@@ -181,7 +190,7 @@ const AdminCampaigns = () => {
                                     <input type="date" value={formData.endDate} onChange={e => setFormData({...formData, endDate: e.target.value})} required />
                                 </div>
                             </div>
-                            <input type="file" onChange={e => setImage(e.target.files[0])} required={!editingCampaign} />
+                            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setImage(e.target.files[0])} required={!editingCampaign} />
                             <button type="submit" style={styles.submitBtn}>Save Campaign</button>
                         </form>
                     </div>

@@ -44,15 +44,16 @@ ChartJS.register(
 const AdminAnalytics = () => {
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
     const [exporting, setExporting] = useState(false);
 
     useEffect(() => {
         const loadAnalytics = async () => {
             try {
                 const res = await fetchAdvancedAnalytics();
-                setData(res.data);
-            } catch (error) {
-                console.error('Error fetching analytics:', error);
+                setData(res?.data || null);
+            } catch (err) {
+                setError(err.response?.data?.message || 'Error fetching analytics.');
             } finally {
                 setLoading(false);
             }
@@ -87,16 +88,28 @@ const AdminAnalytics = () => {
         </div>
     );
 
+    if (!data || error) return (
+        <div style={{ ...styles.container, textAlign: 'center', paddingTop: '4rem' }}>
+            <div className="card" style={{ padding: '3rem' }}>
+                <h2>Analytics Unavailable</h2>
+                <p style={{ color: 'var(--text-secondary)' }}>{error || 'No analytics data available.'}</p>
+            </div>
+        </div>
+    );
+
     const getMonthName = (monthNum) => {
         const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        return months[monthNum - 1];
+        return months[(monthNum || 1) - 1] || '';
     };
 
+    const trendPoints = data.trend || [];
+    const campaignStats = data.campaignStats || [];
+
     const trendData = {
-        labels: data.trend.map(t => `${getMonthName(t._id.month)} ${t._id.year}`),
+        labels: trendPoints.map(t => `${getMonthName(t._id?.month)} ${t._id?.year || ''}`),
         datasets: [{
             label: 'Monthly Donations (₹)',
-            data: data.trend.map(t => t.amount),
+            data: trendPoints.map(t => t.amount || 0),
             borderColor: '#8ab4f8',
             backgroundColor: 'rgba(138, 180, 248, 0.1)',
             fill: true,
@@ -108,10 +121,10 @@ const AdminAnalytics = () => {
     };
 
     const campaignData = {
-        labels: data.campaignStats.map(c => c.title),
+        labels: campaignStats.map(c => c.title),
         datasets: [{
             label: 'Amount Raised',
-            data: data.campaignStats.map(c => c.currentAmount),
+            data: campaignStats.map(c => c.currentAmount || 0),
             backgroundColor: [
                 'rgba(138, 180, 248, 0.8)', 
                 'rgba(52, 168, 83, 0.8)', 

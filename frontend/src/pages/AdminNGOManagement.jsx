@@ -25,6 +25,7 @@ const AdminNGOManagement = () => {
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [filter, setFilter] = useState('all');
+    const [selectedNgo, setSelectedNgo] = useState(null);
 
     useEffect(() => {
         loadNGOs();
@@ -51,9 +52,11 @@ const AdminNGOManagement = () => {
         }
     };
 
-    const filteredNGOs = ngos.filter(ngo => {
-        const matchesSearch = ngo.organizationName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                            ngo.email.toLowerCase().includes(searchTerm.toLowerCase());
+    const filteredNGOs = ngos.filter((ngo) => {
+        const q = searchTerm.toLowerCase();
+        const orgName = (ngo.organizationName || ngo.name || '').toLowerCase();
+        const orgEmail = (ngo.organizationEmail || ngo.email || '').toLowerCase();
+        const matchesSearch = orgName.includes(q) || orgEmail.includes(q);
         const matchesFilter = filter === 'all' || (filter === 'blocked' ? ngo.isBlocked : !ngo.isBlocked);
         return matchesSearch && matchesFilter;
     });
@@ -137,19 +140,22 @@ const AdminNGOManagement = () => {
                                 </div>
                                 <div style={styles.detailItem}>
                                     <Phone size={14} color="var(--primary)" />
-                                    <span>{ngo.phone || 'No phone provided'}</span>
+                                    <span>{ngo.organizationPhone || ngo.phone || 'No phone provided'}</span>
                                 </div>
                                 <div style={styles.detailItem}>
                                     <Calendar size={14} color="var(--primary)" />
-                                    <span>Joined {new Date(ngo.createdAt).toLocaleDateString()}</span>
+                                    <span>Joined {new Date(ngo.createdAt).toLocaleDateString('en-IN')}</span>
                                 </div>
                             </div>
 
-                            <p style={styles.description}>{ngo.description?.substring(0, 120)}...</p>
+                            <p style={styles.description}>
+                                {(ngo.organizationDescription || 'No description provided.').substring(0, 120)}
+                            </p>
 
                             <div style={styles.cardActions}>
-                                <button 
-                                    onClick={() => window.location.href = `/ngo/${ngo._id}`}
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedNgo(ngo)}
                                     style={styles.viewBtn}
                                 >
                                     <ExternalLink size={16} /> Details
@@ -175,6 +181,41 @@ const AdminNGOManagement = () => {
                     <AlertCircle size={48} color="var(--text-muted)" />
                     <h3>No NGOs found</h3>
                     <p>Try adjusting your search or filter settings.</p>
+                </div>
+            )}
+
+            {selectedNgo && (
+                <div
+                    onClick={() => setSelectedNgo(null)}
+                    style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: '1.5rem' }}
+                >
+                    <div
+                        className="card"
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ maxWidth: '560px', width: '100%', padding: '2rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}
+                    >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <h2 style={{ margin: 0 }}>{selectedNgo.organizationName || selectedNgo.name}</h2>
+                            <button type="button" onClick={() => setSelectedNgo(null)} className="btn btn-ghost">Close</button>
+                        </div>
+                        <p style={{ color: 'var(--text-secondary)', margin: 0 }}>
+                            {selectedNgo.organizationDescription || 'No description provided.'}
+                        </p>
+                        <div style={{ display: 'grid', gap: '0.5rem', fontSize: '0.92rem' }}>
+                            <div><strong>Registration No:</strong> {selectedNgo.registrationNumber || 'N/A'}</div>
+                            <div><strong>Email:</strong> {selectedNgo.organizationEmail || selectedNgo.email}</div>
+                            <div><strong>Phone:</strong> {selectedNgo.organizationPhone || selectedNgo.phone || 'N/A'}</div>
+                            <div><strong>Status:</strong> {selectedNgo.isBlocked ? 'Blocked' : selectedNgo.ngoStatus}</div>
+                            {selectedNgo.website && (
+                                <div>
+                                    <strong>Website:</strong>{' '}
+                                    <a href={selectedNgo.website} target="_blank" rel="noopener noreferrer" style={styles.link}>
+                                        {selectedNgo.website}
+                                    </a>
+                                </div>
+                            )}
+                        </div>
+                    </div>
                 </div>
             )}
         </div>

@@ -1,31 +1,22 @@
 import axios from 'axios';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-// Create axios instance with base URL
+const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
+export const API_ORIGIN = API_URL.replace(/\/api$/, '');
+
+// Create axios instance configured to send HTTP-only auth cookies
 const api = axios.create({
-    baseURL: API_URL
+    baseURL: API_URL,
+    withCredentials: true
 });
 
-// Add a request interceptor to include JWT token in headers
-api.interceptors.request.use(
-    (config) => {
-        const token = localStorage.getItem('token');
-        if (token) {
-            config.headers.Authorization = `Bearer ${token}`;
-        }
-        return config;
-    },
-    (error) => Promise.reject(error)
-);
-
-// Add a response interceptor to handle authentication errors gracefully
+// Handle expired/unauthorized sessions cleanly (skip expected /auth/me check on initial load)
 api.interceptors.response.use(
     (response) => response,
     (error) => {
-        if (error.response && error.response.status === 401) {
-            // Token is invalid, expired, or user does not exist in DB
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
+        const status = error.response?.status;
+        const requestUrl = error.config?.url || '';
+        const isAuthCheck = requestUrl.includes('/auth/me') || requestUrl.includes('/auth/login');
+        if (status === 401 && !isAuthCheck) {
             window.dispatchEvent(new CustomEvent('auth:expired', {
                 detail: { message: error.response?.data?.message || 'Session expired. Please log in again.' }
             }));
@@ -44,6 +35,16 @@ export const register = async (userData) => {
 
 export const login = async (credentials) => {
     const response = await api.post('/auth/login', credentials);
+    return response.data;
+};
+
+export const logout = async () => {
+    const response = await api.post('/auth/logout');
+    return response.data;
+};
+
+export const fetchCurrentUser = async () => {
+    const response = await api.get('/auth/me');
     return response.data;
 };
 
@@ -125,7 +126,7 @@ export const fetchCertificates = async () => {
 };
 
 export const applyNGO = async (formData) => {
-    const response = await api.post('/users/apply-ngo', formData, {
+    const response = await api.post('/ngo-applications/apply', formData, {
         headers: { 'Content-Type': 'multipart/form-data' }
     });
     return response.data;
@@ -207,12 +208,33 @@ export const fetchDonorWall = async () => {
     return response.data;
 };
 
-export const downloadReceipt = (donationId) => {
-    window.open(`${API_URL}/download-receipt/${donationId}`, '_blank');
+export const fetchCampaignRecentDonors = async (campaignId) => {
+    const response = await api.get(`/campaigns/${campaignId}/donors`);
+    return response.data;
 };
 
-export const downloadCertificate = (donationId) => {
-    window.open(`${API_URL}/download-certificate/${donationId}`, '_blank');
+export const downloadProtectedFile = async (endpoint, fallbackFilename) => {
+    const response = await api.get(endpoint, { responseType: 'blob' });
+    const contentDisposition = response.headers?.['content-disposition'] || '';
+    const match = contentDisposition.match(/filename="?([^"]+)"?/i);
+    const filename = match ? match[1] : fallbackFilename;
+
+    const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+};
+
+export const downloadReceipt = async (donationId) => {
+    return downloadProtectedFile(`/download-receipt/${donationId}`, `receipt_${donationId}.pdf`);
+};
+
+export const downloadCertificate = async (donationId) => {
+    return downloadProtectedFile(`/download-certificate/${donationId}`, `certificate_${donationId}.pdf`);
 };
 
 /**

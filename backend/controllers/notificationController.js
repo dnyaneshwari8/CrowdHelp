@@ -1,47 +1,58 @@
 const Notification = require('../models/Notification');
+const { isValidObjectId } = require('../utils/sanitize');
 
 exports.getNotifications = async (req, res) => {
     try {
-        const notifications = await Notification.find({ recipient: req.user.id })
+        const notifications = await Notification.find({ recipient: req.user._id })
             .sort('-createdAt')
-            .limit(20);
-        
-        const unreadCount = await Notification.countDocuments({ 
-            recipient: req.user.id, 
-            isRead: false 
+            .limit(50);
+
+        const unreadCount = await Notification.countDocuments({
+            recipient: req.user._id,
+            isRead: false
         });
 
-        res.status(200).json({ 
-            status: 'success', 
-            data: { notifications, unreadCount } 
+        res.status(200).json({
+            status: 'success',
+            data: { notifications, unreadCount }
         });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error('getNotifications Error:', error.message);
+        res.status(500).json({ status: 'error', message: 'Failed to load notifications.' });
     }
 };
 
 exports.markAsRead = async (req, res) => {
     try {
         await Notification.updateMany(
-            { recipient: req.user.id, isRead: false },
+            { recipient: req.user._id, isRead: false },
             { isRead: true }
         );
-        res.status(200).json({ status: 'success', message: 'Notifications marked as read' });
+        res.status(200).json({ status: 'success', message: 'Notifications marked as read.' });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error('markAsRead Error:', error.message);
+        res.status(500).json({ status: 'error', message: 'Failed to mark notifications as read.' });
     }
 };
 
 exports.markOneAsRead = async (req, res) => {
     try {
+        const { id } = req.params;
+        if (!isValidObjectId(id)) {
+            return res.status(400).json({ status: 'fail', message: 'Invalid notification ID.' });
+        }
+
         const notification = await Notification.findOneAndUpdate(
-            { _id: req.params.id, recipient: req.user.id },
+            { _id: id, recipient: req.user._id },
             { isRead: true },
             { new: true }
         );
-        if (!notification) return res.status(404).json({ message: 'Notification not found' });
+        if (!notification) {
+            return res.status(404).json({ status: 'fail', message: 'Notification not found.' });
+        }
         res.status(200).json({ status: 'success', data: { notification } });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error('markOneAsRead Error:', error.message);
+        res.status(500).json({ status: 'error', message: 'Failed to update notification.' });
     }
 };

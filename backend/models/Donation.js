@@ -46,19 +46,24 @@ const donationSchema = new mongoose.Schema({
     },
     amount: {
         type: Number,
-        required: true
+        required: true,
+        min: [1, 'Donation amount must be at least 1']
     },
     razorpay_order_id: {
         type: String,
-        required: true
+        required: true,
+        unique: true
     },
     razorpay_payment_id: {
         type: String,
-        required: false // Optional initially, filled after verification
+        required: false,
+        unique: true,
+        sparse: true
     },
     razorpay_signature: {
         type: String,
-        required: false
+        required: false,
+        select: false
     },
     status: {
         type: String,
@@ -75,7 +80,6 @@ const donationSchema = new mongoose.Schema({
 donationSchema.index({ userId: 1, status: 1 });
 donationSchema.index({ ngoId: 1, status: 1 });
 donationSchema.index({ campaignId: 1, status: 1 });
-donationSchema.index({ razorpay_order_id: 1 });
 donationSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model('Donation', donationSchema);

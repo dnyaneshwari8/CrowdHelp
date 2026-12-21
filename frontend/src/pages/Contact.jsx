@@ -12,16 +12,19 @@ const Contact = () => {
     });
     const [loading, setLoading] = useState(false);
     const [submitted, setSubmitted] = useState(false);
+    const [showFaq, setShowFaq] = useState(false);
+    const [error, setError] = useState('');
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setLoading(true);
+        setError('');
         try {
             await submitSupportMessage(formData);
             setSubmitted(true);
             setFormData({ name: '', email: '', subject: '', message: '' });
-        } catch (error) {
-            alert('Failed to send message. Please try again later.');
+        } catch (err) {
+            setError(err.response?.data?.message || 'Failed to send message. Please try again later.');
         } finally {
             setLoading(false);
         }
@@ -72,8 +75,17 @@ const Contact = () => {
                         <div style={styles.faqPreview}>
                             <HelpCircle size={40} color="rgba(255,255,255,0.1)" style={styles.faqIcon} />
                             <h4 style={styles.faqTitle}>Looking for FAQs?</h4>
-                            <p style={styles.faqText}>Check our help center for quick answers to common questions.</p>
-                            <button className="btn btn-secondary" style={styles.faqBtn}>Visit Help Center</button>
+                            <p style={styles.faqText}>Quick answers to common questions about donations, receipts, and NGO verification.</p>
+                            <button type="button" onClick={() => setShowFaq(!showFaq)} className="btn btn-secondary" style={styles.faqBtn}>
+                                {showFaq ? 'Hide FAQs' : 'View FAQs'}
+                            </button>
+                            {showFaq && (
+                                <div style={{ marginTop: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.85rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+                                    <div><strong>How do I get my receipt?</strong> Go to My Donations after completing a verified donation to download your receipt and certificate PDFs.</div>
+                                    <div><strong>How do NGOs get verified?</strong> Submit your organization details and registration certificate via Become a Partner NGO. Admins review each application.</div>
+                                    <div><strong>Is my anonymous donation private?</strong> Yes — anonymous donor names and emails are masked on the public donor wall and NGO donation views.</div>
+                                </div>
+                            )}
                         </div>
                     </motion.div>
 
@@ -92,6 +104,11 @@ const Contact = () => {
                             </div>
                         ) : (
                             <form onSubmit={handleSubmit} style={styles.form}>
+                                {error && (
+                                    <div style={{ background: 'rgba(234,67,53,0.1)', border: '1px solid var(--error)', color: 'var(--error)', padding: '0.75rem 1rem', borderRadius: '12px', fontSize: '0.88rem' }}>
+                                        {error}
+                                    </div>
+                                )}
                                 <div style={styles.formRow}>
                                     <div style={styles.formGroup}>
                                         <label style={styles.label}>Full Name</label>

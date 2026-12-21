@@ -6,6 +6,7 @@ import { Mail, Calendar, User, Target, IndianRupee, Download } from 'lucide-reac
 const NGODonations = () => {
     const [donations, setDonations] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
 
     useEffect(() => {
         loadDonations();
@@ -14,9 +15,9 @@ const NGODonations = () => {
     const loadDonations = async () => {
         try {
             const res = await fetchNGODonations();
-            setDonations(res.data.donations);
-        } catch (error) {
-            console.error('Error fetching NGO donations:', error);
+            setDonations(res?.data?.donations || []);
+        } catch (err) {
+            setError(err.response?.data?.message || 'Error fetching NGO donations.');
         } finally {
             setLoading(false);
         }
@@ -30,6 +31,12 @@ const NGODonations = () => {
                 <h1>Donations Received</h1>
                 <p>Track all contributions made to your organization's campaigns.</p>
             </div>
+
+            {error && (
+                <div style={{ background: 'rgba(234,67,53,0.1)', border: '1px solid var(--error)', color: 'var(--error)', padding: '0.9rem 1.2rem', borderRadius: '12px', marginBottom: '1.5rem' }}>
+                    {error}
+                </div>
+            )}
 
             <div className="card" style={styles.tableCard}>
                 <table style={styles.table}>

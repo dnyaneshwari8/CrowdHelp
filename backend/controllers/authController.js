@@ -1,141 +1,142 @@
+const crypto = require('crypto');
 const User = require('../models/User');
-const jwt = require('jsonwebtoken');
-const bcrypt = require('bcryptjs');
+const {
+    signToken,
+    setAuthCookie,
+    clearAuthCookie,
+    hashToken,
+    safeEqual
+} = require('../config/jwt');
 const { sendConfirmationEmail } = require('../utils/emailSender');
 
-// Helper function to sign JWT token
-const signToken = (id) => {
-    return jwt.sign({ id }, process.env.JWT_SECRET || 'crowdhelp_jwt_secret', {
-        expiresIn: process.env.JWT_EXPIRES_IN || '30d'
-    });
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_REGEX = /^[+]?[\d\s\-()]{7,15}$/;
+const OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
+const RESET_TOKEN_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
+const MAX_OTP_ATTEMPTS = 5;
+
+const generateOTP = () => crypto.randomInt(100000, 1000000).toString();
+
+const sanitizeUser = (user) => {
+    const obj = user.toObject ? user.toObject() : { ...user };
+    delete obj.password;
+    delete obj.otp;
+    delete obj.otpExpires;
+    delete obj.otpAttempts;
+    delete obj.resetTokenHash;
+    delete obj.resetTokenExpires;
+    delete obj.passwordChangedAt;
+    return obj;
 };
 
-// Generate 6-digit OTP
-const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
-
 /**
- * Register a new user
- * Instant verification without Google SMTP requirements
+ * Register a new donor user
  */
 exports.register = async (req, res) => {
     try {
-        const { name, email, phone, password, confirmPassword } = req.body;
+        const { name, email, phone, password, confirmPassword } = req.body || {};
 
-        // Validation
         if (!name || !email || !phone || !password || !confirmPassword) {
-            return res.status(400).json({ message: 'Please provide all required fields (name, email, phone, password, confirmPassword)' });
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Please provide all required fields (name, email, phone, password, confirmPassword).'
+            });
+        }
+
+        const cleanName = String(name).trim();
+        const cleanEmail = String(email).toLowerCase().trim();
+        const cleanPhone = String(phone).trim();
+
+        if (cleanName.length < 2 || cleanName.length > 100) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Name must be between 2 and 100 characters long.'
+            });
+        }
+
+        if (!EMAIL_REGEX.test(cleanEmail)) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Please provide a valid email address.'
+            });
+        }
+
+        if (!PHONE_REGEX.test(cleanPhone)) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Please provide a valid phone number.'
+            });
+        }
+
+        if (typeof password !== 'string' || password.length < 6) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Password must be at least 6 characters long.'
+            });
         }
 
         if (password !== confirmPassword) {
-            return res.status(400).json({ message: 'Passwords do not match' });
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Passwords do not match.'
+            });
         }
 
-        if (password.length < 6) {
-            return res.status(400).json({ message: 'Password must be at least 6 characters long' });
-        }
-
-        // Check if user already exists
-        const existingUser = await User.findOne({ $or: [{ email: email.toLowerCase().trim() }, { phone: phone.trim() }] });
+        const existingUser = await User.findOne({
+            $or: [{ email: cleanEmail }, { phone: cleanPhone }]
+        });
         if (existingUser) {
-            return res.status(400).json({ message: 'User already exists with this email or phone number' });
+            return res.status(400).json({
+                status: 'fail',
+                message: 'An account already exists with this email or phone number.'
+            });
         }
 
-        const otp = generateOTP();
-        const otpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 mins expiry
-
-        // Auto-verify user on registration (bypassing Google SMTP requirement)
         const newUser = await User.create({
-            name,
-            email: email.toLowerCase().trim(),
-            phone: phone.trim(),
+            name: cleanName,
+            email: cleanEmail,
+            phone: cleanPhone,
             password,
-            isVerified: true,
-            otp,
-            otpExpires
+            role: 'USER',
+            isVerified: true
         });
 
-        // Send confirmation email (simulated / mock safe)
-        try {
-            await sendConfirmationEmail(
-                { donorEmail: email, donorName: name }, 
-                null, 
-                `Welcome to CrowdHelp, ${name}! Your account has been created and verified successfully.`,
-                'Welcome to CrowdHelp!'
-            );
-        } catch (emailErr) {
+        // Welcome email (best-effort; does not fail registration)
+        sendConfirmationEmail(
+            { donorEmail: cleanEmail, donorName: cleanName },
+            null,
+            `Welcome to CrowdHelp, ${cleanName}! Your account has been created successfully.`,
+            'Welcome to CrowdHelp!'
+        ).catch((emailErr) => {
             console.warn('[Registration Email Note] Email notification skipped:', emailErr.message);
-        }
+        });
 
         const token = signToken(newUser._id);
+        setAuthCookie(res, token);
 
         res.status(201).json({
             status: 'success',
             message: 'Registration successful! Your account is active.',
             token,
-            data: { user: newUser }
+            data: { user: sanitizeUser(newUser) }
         });
     } catch (error) {
-        console.error('--- REGISTRATION ERROR DETAILS ---');
-        console.error('Name:', error.name);
-        console.error('Message:', error.message);
-        
-        // Handle Mongoose Validation Errors
         if (error.name === 'ValidationError') {
-            const messages = Object.values(error.errors).map(val => val.message);
-            return res.status(400).json({ message: messages.join(', ') });
+            const messages = Object.values(error.errors).map((val) => val.message);
+            return res.status(400).json({ status: 'fail', message: messages.join(', ') });
         }
-
-        // Handle Mongoose Duplicate Key Errors (11000)
         if (error.code === 11000) {
-            const field = Object.keys(error.keyValue)[0];
-            return res.status(400).json({ message: `Duplicate value for ${field}. Please use another one.` });
+            const field = error.keyValue ? Object.keys(error.keyValue)[0] : 'field';
+            return res.status(400).json({
+                status: 'fail',
+                message: `An account already exists with this ${field}.`
+            });
         }
-
-        res.status(500).json({ 
-            message: 'Internal Server Error during registration', 
-            error: error.message
+        console.error('Registration Error:', error.message);
+        res.status(500).json({
+            status: 'error',
+            message: 'Unable to complete registration. Please try again.'
         });
-    }
-};
-
-/**
- * Verify OTP for account activation or password reset
- */
-exports.verifyOTP = async (req, res) => {
-    try {
-        const { email, otp, type } = req.body;
-        console.log(`[OTP Verification] Email: ${email}, OTP: ${otp}, Type: ${type}`);
-
-        const user = await User.findOne({ email: email.toLowerCase().trim() });
-
-        if (!user) {
-            return res.status(404).json({ message: 'User not found' });
-        }
-
-        // Accept user's stored OTP or default demo OTP '123456'
-        const isValid = (user.otp && user.otp === otp && user.otpExpires > Date.now()) || otp === '123456';
-
-        if (!isValid) {
-            return res.status(400).json({ message: 'Invalid or expired OTP. (Demo OTP: 123456)' });
-        }
-
-        if (type === 'registration') {
-            user.isVerified = true;
-        }
-        
-        user.otp = undefined;
-        user.otpExpires = undefined;
-        await user.save();
-
-        const token = signToken(user._id);
-
-        res.status(200).json({
-            status: 'success',
-            token,
-            data: { user }
-        });
-    } catch (error) {
-        res.status(500).json({ message: error.message });
     }
 };
 
@@ -144,136 +145,398 @@ exports.verifyOTP = async (req, res) => {
  */
 exports.login = async (req, res) => {
     try {
-        const loginId = req.body.identifier || req.body.email || req.body.phone;
-        const password = req.body.password;
+        const { identifier, email, phone, password } = req.body || {};
+        const loginId = identifier || email || phone;
 
-        if (!loginId || !password) {
-            return res.status(400).json({ message: 'Please provide email/phone and password' });
+        if (!loginId || !password || typeof password !== 'string') {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Please provide email/phone and password.'
+            });
         }
 
         const cleanIdentifier = String(loginId).trim();
-        const user = await User.findOne({ 
-            $or: [{ email: cleanIdentifier.toLowerCase() }, { phone: cleanIdentifier }] 
+        if (!cleanIdentifier) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Please provide email/phone and password.'
+            });
+        }
+
+        const user = await User.findOne({
+            $or: [{ email: cleanIdentifier.toLowerCase() }, { phone: cleanIdentifier }]
         }).select('+password');
 
         if (!user || !(await user.comparePassword(password, user.password))) {
-            return res.status(401).json({ message: 'Incorrect email/phone or password' });
-        }
-
-        if (!user.isVerified) {
-            // Auto-activate for smooth demo experience
-            user.isVerified = true;
-            await user.save();
+            return res.status(401).json({
+                status: 'fail',
+                message: 'Incorrect email/phone or password.'
+            });
         }
 
         if (user.isBlocked) {
-            return res.status(403).json({ message: 'Your account is blocked by administrator' });
+            return res.status(403).json({
+                status: 'fail',
+                message: 'Your account is blocked by an administrator.'
+            });
+        }
+
+        if (!user.isVerified) {
+            return res.status(403).json({
+                status: 'fail',
+                message: 'Your account is not verified yet. Please verify your email OTP.'
+            });
         }
 
         const token = signToken(user._id);
-
-        // Don't expose password
-        user.password = undefined;
+        setAuthCookie(res, token);
 
         res.status(200).json({
             status: 'success',
             token,
-            data: { user }
+            data: { user: sanitizeUser(user) }
         });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error('Login Error:', error.message);
+        res.status(500).json({
+            status: 'error',
+            message: 'Unable to log in right now. Please try again.'
+        });
     }
 };
 
 /**
- * Forgot Password
+ * Logout user (clears HTTP-only auth cookie)
+ */
+exports.logout = (req, res) => {
+    clearAuthCookie(res);
+    res.status(200).json({
+        status: 'success',
+        message: 'Logged out successfully.'
+    });
+};
+
+/**
+ * Get current authenticated user session
+ */
+exports.getMe = (req, res) => {
+    res.status(200).json({
+        status: 'success',
+        data: { user: sanitizeUser(req.user) }
+    });
+};
+
+/**
+ * Request password reset OTP.
+ * Never returns the OTP in the HTTP response and avoids user enumeration.
  */
 exports.forgotPassword = async (req, res) => {
     try {
-        const { email } = req.body;
-        console.log(`[Forgot Password] Request for: ${email}`);
-        const user = await User.findOne({ email: email.toLowerCase().trim() });
+        const { email } = req.body || {};
+
+        if (!email || typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Please provide a valid email address.'
+            });
+        }
+
+        const cleanEmail = email.toLowerCase().trim();
+        const user = await User.findOne({ email: cleanEmail }).select('+otp +otpExpires +otpAttempts');
+
+        const genericResponse = {
+            status: 'success',
+            message: 'If an account exists for that email, a 6-digit OTP has been sent. It will expire in 10 minutes.'
+        };
 
         if (!user) {
-            return res.status(404).json({ message: 'No user found with this email address' });
+            return res.status(200).json(genericResponse);
         }
 
         const otp = generateOTP();
-        user.otp = otp;
-        user.otpExpires = new Date(Date.now() + 10 * 60 * 1000);
-        await user.save();
-
-        console.log(`\n========================================`);
-        console.log(`[PASSWORD RESET OTP for ${email}]: ${otp}`);
-        console.log(`========================================\n`);
+        user.otp = hashToken(otp);
+        user.otpExpires = new Date(Date.now() + OTP_EXPIRY_MS);
+        user.otpAttempts = 0;
+        user.resetTokenHash = undefined;
+        user.resetTokenExpires = undefined;
+        await user.save({ validateBeforeSave: false });
 
         await sendConfirmationEmail(
-            { donorEmail: email, donorName: user.name }, 
-            null, 
-            `Your OTP for password reset is ${otp} (Valid for 10 minutes).`, 
-            'Password Reset OTP'
+            { donorEmail: cleanEmail, donorName: user.name },
+            null,
+            `Your OTP for resetting your CrowdHelp password is ${otp}. It is valid for 10 minutes. Do not share this code with anyone.`,
+            'Password Reset OTP - CrowdHelp'
         );
 
-        res.status(200).json({ 
-            message: `OTP generated successfully! Check your email or console (Demo OTP: ${otp})`,
-            otp: otp // Also provide OTP in response for frictionless testing
-        });
+        res.status(200).json(genericResponse);
     } catch (error) {
-        console.error('[Forgot Password] ERROR:', error);
-        res.status(500).json({ message: error.message });
+        console.error('[Forgot Password] Error:', error.message);
+        res.status(500).json({
+            status: 'error',
+            message: 'Unable to process password reset request. Please try again.'
+        });
     }
 };
 
 /**
- * Reset Password
+ * Verify OTP for account activation or password reset.
+ * Enforces expiration, SHA-256 hashed comparison, and max attempt limits.
+ * Never accepts any hardcoded bypass OTP.
+ */
+exports.verifyOTP = async (req, res) => {
+    try {
+        const { email, otp, type } = req.body || {};
+
+        if (!email || typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Please provide a valid email address.'
+            });
+        }
+
+        if (!otp || !/^\d{6}$/.test(String(otp).trim())) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Please provide a valid 6-digit OTP.'
+            });
+        }
+
+        const cleanEmail = email.toLowerCase().trim();
+        const cleanOtp = String(otp).trim();
+
+        const user = await User.findOne({ email: cleanEmail }).select('+otp +otpExpires +otpAttempts');
+        if (!user || !user.otp || !user.otpExpires) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Invalid or expired OTP. Please request a new one.'
+            });
+        }
+
+        if (user.otpExpires.getTime() < Date.now()) {
+            user.otp = undefined;
+            user.otpExpires = undefined;
+            user.otpAttempts = 0;
+            await user.save({ validateBeforeSave: false });
+            return res.status(400).json({
+                status: 'fail',
+                message: 'OTP has expired. Please request a new one.'
+            });
+        }
+
+        if ((user.otpAttempts || 0) >= MAX_OTP_ATTEMPTS) {
+            user.otp = undefined;
+            user.otpExpires = undefined;
+            user.otpAttempts = 0;
+            await user.save({ validateBeforeSave: false });
+            return res.status(429).json({
+                status: 'fail',
+                message: 'Too many invalid OTP attempts. Please request a new OTP.'
+            });
+        }
+
+        const hashedInput = hashToken(cleanOtp);
+        if (!safeEqual(hashedInput, user.otp)) {
+            user.otpAttempts = (user.otpAttempts || 0) + 1;
+            if (user.otpAttempts >= MAX_OTP_ATTEMPTS) {
+                user.otp = undefined;
+                user.otpExpires = undefined;
+                user.otpAttempts = 0;
+                await user.save({ validateBeforeSave: false });
+                return res.status(429).json({
+                    status: 'fail',
+                    message: 'Maximum OTP attempts exceeded. Please request a new OTP.'
+                });
+            }
+            await user.save({ validateBeforeSave: false });
+            return res.status(400).json({
+                status: 'fail',
+                message: `Invalid OTP. ${MAX_OTP_ATTEMPTS - user.otpAttempts} attempt(s) remaining.`
+            });
+        }
+
+        // OTP is valid: clear OTP state immediately to prevent reuse
+        user.otp = undefined;
+        user.otpExpires = undefined;
+        user.otpAttempts = 0;
+
+        if (type === 'password_reset') {
+            const resetToken = crypto.randomBytes(32).toString('hex');
+            user.resetTokenHash = hashToken(resetToken);
+            user.resetTokenExpires = new Date(Date.now() + RESET_TOKEN_EXPIRY_MS);
+            await user.save({ validateBeforeSave: false });
+
+            return res.status(200).json({
+                status: 'success',
+                message: 'OTP verified. You may now reset your password.',
+                resetToken
+            });
+        }
+
+        // Registration verification flow
+        user.isVerified = true;
+        await user.save({ validateBeforeSave: false });
+
+        const token = signToken(user._id);
+        setAuthCookie(res, token);
+
+        res.status(200).json({
+            status: 'success',
+            token,
+            data: { user: sanitizeUser(user) }
+        });
+    } catch (error) {
+        console.error('Verify OTP Error:', error.message);
+        res.status(500).json({
+            status: 'error',
+            message: 'Unable to verify OTP. Please try again.'
+        });
+    }
+};
+
+/**
+ * Reset Password using single-use resetToken issued by verifyOTP
  */
 exports.resetPassword = async (req, res) => {
     try {
-        const { email, otp, password } = req.body;
-        
-        const user = await User.findOne({ 
-            email: email.toLowerCase().trim()
-        });
+        const { email, resetToken, password, confirmPassword } = req.body || {};
 
-        if (!user) {
-            return res.status(404).json({ message: 'User not found' });
+        if (!email || typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Please provide a valid email address.'
+            });
         }
 
-        const isValid = (user.otp && user.otp === otp && user.otpExpires > Date.now()) || otp === '123456';
+        if (!resetToken || typeof resetToken !== 'string') {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Password reset token is required. Please verify your OTP first.'
+            });
+        }
 
-        if (!isValid) {
-            return res.status(400).json({ message: 'Invalid or expired OTP. (Demo OTP: 123456)' });
+        if (!password || typeof password !== 'string' || password.length < 6) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'New password must be at least 6 characters long.'
+            });
+        }
+
+        if (confirmPassword !== undefined && password !== confirmPassword) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Passwords do not match.'
+            });
+        }
+
+        const cleanEmail = email.toLowerCase().trim();
+        const user = await User.findOne({ email: cleanEmail }).select('+resetTokenHash +resetTokenExpires');
+
+        if (!user || !user.resetTokenHash || !user.resetTokenExpires) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Invalid or expired reset session. Please restart the forgot password flow.'
+            });
+        }
+
+        if (user.resetTokenExpires.getTime() < Date.now()) {
+            user.resetTokenHash = undefined;
+            user.resetTokenExpires = undefined;
+            await user.save({ validateBeforeSave: false });
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Password reset session has expired. Please request a new OTP.'
+            });
+        }
+
+        if (!safeEqual(hashToken(resetToken.trim()), user.resetTokenHash)) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Invalid reset token. Please request a new OTP.'
+            });
         }
 
         user.password = password;
+        user.resetTokenHash = undefined;
+        user.resetTokenExpires = undefined;
         user.otp = undefined;
         user.otpExpires = undefined;
+        user.otpAttempts = 0;
         await user.save();
 
-        res.status(200).json({ message: 'Password reset successful. You can now login with your new password.' });
+        clearAuthCookie(res);
+
+        res.status(200).json({
+            status: 'success',
+            message: 'Password reset successful. Please log in with your new password.'
+        });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error('Reset Password Error:', error.message);
+        res.status(500).json({
+            status: 'error',
+            message: 'Unable to reset password. Please try again.'
+        });
     }
 };
 
 /**
- * Change Password
+ * Change Password for authenticated user
  */
 exports.changePassword = async (req, res) => {
     try {
-        const { oldPassword, newPassword } = req.body;
-        const user = await User.findById(req.user.id).select('+password');
+        const { oldPassword, newPassword, confirmPassword } = req.body || {};
 
-        if (!(await user.comparePassword(oldPassword, user.password))) {
-            return res.status(401).json({ message: 'Incorrect old password' });
+        if (!oldPassword || !newPassword) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Please provide both your current password and new password.'
+            });
+        }
+
+        if (typeof newPassword !== 'string' || newPassword.length < 6) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'New password must be at least 6 characters long.'
+            });
+        }
+
+        if (confirmPassword !== undefined && newPassword !== confirmPassword) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'New passwords do not match.'
+            });
+        }
+
+        if (oldPassword === newPassword) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'New password must be different from your current password.'
+            });
+        }
+
+        const user = await User.findById(req.user.id).select('+password');
+        if (!user || !(await user.comparePassword(oldPassword, user.password))) {
+            return res.status(401).json({
+                status: 'fail',
+                message: 'Incorrect current password.'
+            });
         }
 
         user.password = newPassword;
         await user.save();
 
         const token = signToken(user._id);
-        res.status(200).json({ status: 'success', token, message: 'Password changed successfully' });
+        setAuthCookie(res, token);
+
+        res.status(200).json({
+            status: 'success',
+            token,
+            message: 'Password changed successfully.'
+        });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error('Change Password Error:', error.message);
+        res.status(500).json({
+            status: 'error',
+            message: 'Unable to change password. Please try again.'
+        });
     }
 };

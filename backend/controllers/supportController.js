@@ -1,22 +1,49 @@
 const SupportMessage = require('../models/SupportMessage');
-const AuditLog = require('../models/AuditLog');
+const { isValidObjectId } = require('../utils/sanitize');
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ALLOWED_STATUSES = ['NEW', 'IN_PROGRESS', 'RESOLVED'];
 
 /**
- * Submit a support message
+ * Submit a support message (public or authenticated)
  */
 exports.submitSupportMessage = async (req, res) => {
     try {
-        const { name, email, subject, message } = req.body;
+        const { name, email, subject, message } = req.body || {};
 
-        const supportData = {
-            name,
-            email,
-            subject,
-            message,
-            userId: req.user ? req.user.id : null
-        };
+        const cleanName = String(name || '').trim();
+        const cleanEmail = String(email || '').toLowerCase().trim();
+        const cleanSubject = String(subject || '').trim();
+        const cleanMessage = String(message || '').trim();
 
-        const supportMessage = await SupportMessage.create(supportData);
+        if (!cleanName || !cleanEmail || !cleanSubject || !cleanMessage) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Please provide your name, email, subject, and message.'
+            });
+        }
+
+        if (!EMAIL_REGEX.test(cleanEmail)) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Please provide a valid email address.'
+            });
+        }
+
+        if (cleanMessage.length > 3000) {
+            return res.status(400).json({
+                status: 'fail',
+                message: 'Message must be 3000 characters or fewer.'
+            });
+        }
+
+        const supportMessage = await SupportMessage.create({
+            name: cleanName.slice(0, 100),
+            email: cleanEmail,
+            subject: cleanSubject.slice(0, 200),
+            message: cleanMessage,
+            userId: req.user ? req.user._id : null
+        });
 
         res.status(201).json({
             status: 'success',
@@ -24,7 +51,8 @@ exports.submitSupportMessage = async (req, res) => {
             data: { supportMessage }
         });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error('submitSupportMessage Error:', error.message);
+        res.status(500).json({ status: 'error', message: 'Failed to submit support message.' });
     }
 };
 
@@ -33,10 +61,13 @@ exports.submitSupportMessage = async (req, res) => {
  */
 exports.getAllSupportMessages = async (req, res) => {
     try {
-        const messages = await SupportMessage.find().sort('-createdAt').populate('userId', 'name email');
+        const messages = await SupportMessage.find()
+            .sort('-createdAt')
+            .populate('userId', 'name email');
         res.status(200).json({ status: 'success', data: { messages } });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error('getAllSupportMessages Error:', error.message);
+        res.status(500).json({ status: 'error', message: 'Failed to load support messages.' });
     }
 };
 
@@ -45,19 +76,33 @@ exports.getAllSupportMessages = async (req, res) => {
  */
 exports.updateMessageStatus = async (req, res) => {
     try {
-        const { status } = req.body;
+        const { id } = req.params;
+        const { status } = req.body || {};
+
+        if (!isValidObjectId(id)) {
+            return res.status(400).json({ status: 'fail', message: 'Invalid message ID.' });
+        }
+
+        if (!ALLOWED_STATUSES.includes(status)) {
+            return res.status(400).json({
+                status: 'fail',
+                message: `Invalid status. Allowed values: ${ALLOWED_STATUSES.join(', ')}`
+            });
+        }
+
         const message = await SupportMessage.findByIdAndUpdate(
-            req.params.id,
+            id,
             { status },
             { new: true, runValidators: true }
         );
 
         if (!message) {
-            return res.status(404).json({ message: 'Support message not found' });
+            return res.status(404).json({ status: 'fail', message: 'Support message not found.' });
         }
 
         res.status(200).json({ status: 'success', data: { message } });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error('updateMessageStatus Error:', error.message);
+        res.status(500).json({ status: 'error', message: 'Failed to update support message status.' });
     }
 };

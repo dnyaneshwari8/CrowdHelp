@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
     Users, 
@@ -53,14 +54,38 @@ ChartJS.register(
 );
 
 const AdminDashboard = () => {
+    const [searchParams, setSearchParams] = useSearchParams();
     const [users, setUsers] = useState([]);
     const [donations, setDonations] = useState([]);
     const [analytics, setAnalytics] = useState(null);
     const [auditLogs, setAuditLogs] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
     const [exporting, setExporting] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
-    const [activeTab, setActiveTab] = useState('overview');
+    const [roleFilter, setRoleFilter] = useState('ALL');
+    const initialTab = searchParams.get('tab') || 'overview';
+    const [activeTab, setActiveTab] = useState(
+        ['overview', 'users', 'donations', 'audit'].includes(initialTab) ? initialTab : 'overview'
+    );
+
+    useEffect(() => {
+        const tabParam = searchParams.get('tab');
+        if (tabParam && ['overview', 'users', 'donations', 'audit'].includes(tabParam)) {
+            setActiveTab(tabParam);
+        } else if (!tabParam) {
+            setActiveTab('overview');
+        }
+    }, [searchParams]);
+
+    const handleTabChange = (tabId) => {
+        setActiveTab(tabId);
+        if (tabId === 'overview') {
+            setSearchParams({});
+        } else {
+            setSearchParams({ tab: tabId });
+        }
+    };
 
     useEffect(() => {
         const loadData = async () => {
@@ -71,12 +96,12 @@ const AdminDashboard = () => {
                     fetchAdvancedAnalytics(),
                     fetchAuditLogs()
                 ]);
-                setUsers(usersRes.data.users);
-                setDonations(donationsRes.data.donations);
-                setAnalytics(analyticsRes.data);
-                setAuditLogs(logsRes.data.logs);
-            } catch (error) {
-                console.error('Error loading admin data:', error);
+                setUsers(usersRes?.data?.users || []);
+                setDonations(donationsRes?.data?.donations || []);
+                setAnalytics(analyticsRes?.data || null);
+                setAuditLogs(logsRes?.data?.logs || []);
+            } catch (err) {
+                setError(err.response?.data?.message || 'Error loading admin dashboard data.');
             } finally {
                 setLoading(false);
             }
@@ -106,10 +131,15 @@ const AdminDashboard = () => {
         }
     };
 
-    const filteredUsers = users.filter(u => 
-        u.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-        u.email.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const filteredUsers = users.filter((u) => {
+        const q = searchTerm.toLowerCase();
+        const matchesSearch =
+            (u.name || '').toLowerCase().includes(q) ||
+            (u.email || '').toLowerCase().includes(q) ||
+            (u.role || '').toLowerCase().includes(q);
+        const matchesRole = roleFilter === 'ALL' || u.role === roleFilter;
+        return matchesSearch && matchesRole;
+    });
 
     if (loading) return (
         <DashboardLayout role="ADMIN">
@@ -201,14 +231,20 @@ const AdminDashboard = () => {
                         <p style={styles.subtitle}>Real-time overview of platform activity, donations, and growth.</p>
                     </div>
                     <div style={styles.headerActions}>
-                        <button className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                            <PlusCircle size={18} /> New Campaign
-                        </button>
+                        <Link to="/admin/campaigns" className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', textDecoration: 'none' }}>
+                            <PlusCircle size={18} /> Manage Campaigns
+                        </Link>
                         <button onClick={handleExport} disabled={exporting} className="btn btn-secondary">
-                            <Download size={18} /> {exporting ? 'Exporting...' : 'Export Data'}
+                            <Download size={18} /> {exporting ? 'Exporting...' : 'Export CSV'}
                         </button>
                     </div>
                 </header>
+
+                {error && (
+                    <div style={{ background: 'rgba(234,67,53,0.1)', border: '1px solid var(--error)', color: 'var(--error)', padding: '0.9rem 1.2rem', borderRadius: '12px' }}>
+                        {error}
+                    </div>
+                )}
 
             {/* KPI Cards */}
             <div style={styles.kpiGrid}>
@@ -247,7 +283,7 @@ const AdminDashboard = () => {
                     ].map(tab => (
                         <button 
                             key={tab.id}
-                            onClick={() => setActiveTab(tab.id)}
+                            onClick={() => handleTabChange(tab.id)}
                             style={{
                                 ...styles.tabItem,
                                 color: activeTab === tab.id ? 'var(--primary)' : 'var(--text-secondary)',
@@ -287,51 +323,55 @@ const AdminDashboard = () => {
 
                             <div className="card" style={styles.sectionCard}>
                                 <div style={styles.sectionHeader}>
-                                    <h3 style={styles.sectionTitle}>Performance Trend</h3>
-                                    <button style={styles.iconBtn}><MoreVertical size={18}/></button>
+                                    <h3 style={styles.sectionTitle}>Action Queue</h3>
+                                    <span style={styles.alertCount}>
+                                        {(analytics?.pendingNGOs || 0) + (analytics?.pendingCampaigns || 0) + (analytics?.openSupportMessages || 0)} Pending
+                                    </span>
                                 </div>
-                                <div style={styles.chartPlaceholder}>
-                                    <p style={{color: 'var(--text-muted)'}}>Revenue chart visualization</p>
+                                <div style={styles.alertList}>
+                                    <Link to="/admin/ngo-applications" style={{ ...styles.alertItem, textDecoration: 'none', color: 'inherit' }}>
+                                        <div style={{ ...styles.alertIcon, color: 'var(--warning)' }}><AlertCircle size={18}/></div>
+                                        <div>
+                                            <p style={styles.alertTitle}>{analytics?.pendingNGOs || 0} pending NGO application(s)</p>
+                                            <p style={styles.alertTime}>Review organization verifications</p>
+                                        </div>
+                                    </Link>
+                                    <Link to="/admin/campaign-approvals" style={{ ...styles.alertItem, textDecoration: 'none', color: 'inherit' }}>
+                                        <div style={{ ...styles.alertIcon, color: 'var(--primary)' }}><Megaphone size={18}/></div>
+                                        <div>
+                                            <p style={styles.alertTitle}>{analytics?.pendingCampaigns || 0} pending campaign approval(s)</p>
+                                            <p style={styles.alertTime}>Moderate submitted fundraising drives</p>
+                                        </div>
+                                    </Link>
+                                    <Link to="/admin/support" style={{ ...styles.alertItem, textDecoration: 'none', color: 'inherit' }}>
+                                        <div style={{ ...styles.alertIcon, color: 'var(--error)' }}><Activity size={18}/></div>
+                                        <div>
+                                            <p style={styles.alertTitle}>{analytics?.openSupportMessages || 0} new support message(s)</p>
+                                            <p style={styles.alertTime}>Respond to user inquiries</p>
+                                        </div>
+                                    </Link>
                                 </div>
                                 <div style={styles.statsRow}>
                                     <div style={styles.miniStat}>
-                                        <p style={styles.miniLabel}>Weekly Growth</p>
-                                        <p style={{...styles.miniValue, color: 'var(--success)'}}>+14.2%</p>
+                                        <p style={styles.miniLabel}>This Month</p>
+                                        <p style={{ ...styles.miniValue, color: 'var(--success)' }}>₹{(analytics?.monthlyAmount || 0).toLocaleString('en-IN')}</p>
                                     </div>
                                     <div style={styles.miniStat}>
-                                        <p style={styles.miniLabel}>Active Sessions</p>
-                                        <p style={styles.miniValue}>1,284</p>
+                                        <p style={styles.miniLabel}>Donations (Mo.)</p>
+                                        <p style={styles.miniValue}>{analytics?.monthlyCount || 0}</p>
                                     </div>
                                     <div style={styles.miniStat}>
-                                        <p style={styles.miniLabel}>Conv. Rate</p>
-                                        <p style={styles.miniValue}>3.8%</p>
+                                        <p style={styles.miniLabel}>Unique Donors</p>
+                                        <p style={styles.miniValue}>{analytics?.totalDonors || 0}</p>
                                     </div>
                                 </div>
                             </div>
 
-                            <div className="card" style={styles.sectionCard}>
+                            <div className="card" style={{ ...styles.sectionCard, gridColumn: '1 / -1' }}>
                                 <div style={styles.sectionHeader}>
-                                    <h3 style={styles.sectionTitle}>Critical Alerts</h3>
-                                    <span style={styles.alertCount}>2 New</span>
+                                    <h3 style={styles.sectionTitle}>Top Campaigns</h3>
+                                    <Link to="/admin/campaigns" style={{ color: 'var(--primary)', fontWeight: '700', textDecoration: 'none', fontSize: '0.88rem' }}>Manage All</Link>
                                 </div>
-                                <div style={styles.alertList}>
-                                    <div style={styles.alertItem}>
-                                        <div style={{...styles.alertIcon, color: 'var(--error)'}}><AlertCircle size={18}/></div>
-                                        <div>
-                                            <p style={styles.alertTitle}>NGO "Save Earth" failed verification</p>
-                                            <p style={styles.alertTime}>15 mins ago</p>
-                                        </div>
-                                    </div>
-                                    <div style={styles.alertItem}>
-                                        <div style={{...styles.alertIcon, color: 'var(--warning)'}}><AlertCircle size={18}/></div>
-                                        <div>
-                                            <p style={styles.alertTitle}>Large donation of ₹1.5L needs review</p>
-                                            <p style={styles.alertTime}>1 hour ago</p>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div style={styles.divider}></div>
-                                <h3 style={{...styles.sectionTitle, marginTop: '1.5rem'}}>Top Performing NGOs</h3>
                                 <div style={styles.tableWrapper}>
                                     <table style={styles.table}>
                                         <thead>
@@ -343,12 +383,12 @@ const AdminDashboard = () => {
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {analytics?.campaignStats?.map(camp => (
+                                            {(analytics?.campaignStats || []).map(camp => (
                                                 <tr key={camp._id} style={styles.tr}>
-                                                    <td style={{ fontWeight: '600' }}>{camp.title}</td>
+                                                    <td style={{ fontWeight: '600', padding: '0.85rem 0' }}>{camp.title}</td>
                                                     <td>
                                                         <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                                            <span style={{ color: 'var(--success)', fontWeight: '700' }}>₹{camp.currentAmount.toLocaleString()}</span>
+                                                            <span style={{ color: 'var(--success)', fontWeight: '700' }}>₹{(camp.currentAmount || 0).toLocaleString('en-IN')}</span>
                                                             <div style={styles.ngoProgress}>
                                                                 <div style={{ 
                                                                     ...styles.ngoFill, 
@@ -357,14 +397,14 @@ const AdminDashboard = () => {
                                                             </div>
                                                         </div>
                                                     </td>
-                                                    <td style={{ color: 'var(--text-muted)' }}>₹{camp.goalAmount.toLocaleString()}</td>
+                                                    <td style={{ color: 'var(--text-muted)' }}>₹{(camp.goalAmount || 0).toLocaleString('en-IN')}</td>
                                                     <td>
                                                         <span style={{ 
                                                             ...styles.statusBadge, 
-                                                            backgroundColor: 'rgba(52, 168, 83, 0.1)', 
-                                                            color: 'var(--success)' 
+                                                            backgroundColor: camp.status === 'APPROVED' || camp.status === 'COMPLETED' ? 'rgba(52, 168, 83, 0.1)' : 'rgba(251, 188, 4, 0.1)', 
+                                                            color: camp.status === 'APPROVED' || camp.status === 'COMPLETED' ? 'var(--success)' : 'var(--warning)' 
                                                         }}>
-                                                            Active
+                                                            {camp.status || 'UNKNOWN'}
                                                         </span>
                                                     </td>
                                                 </tr>
@@ -390,7 +430,16 @@ const AdminDashboard = () => {
                                     />
                                 </div>
                                 <div style={styles.tableFilters}>
-                                    <button style={styles.filterBtn}><Filter size={16}/> Filter</button>
+                                    <select
+                                        value={roleFilter}
+                                        onChange={(e) => setRoleFilter(e.target.value)}
+                                        style={{ ...styles.filterBtn, padding: '0.65rem 1rem', width: 'auto' }}
+                                    >
+                                        <option value="ALL">All Roles</option>
+                                        <option value="USER">Donors</option>
+                                        <option value="NGO">NGOs</option>
+                                        <option value="ADMIN">Admins</option>
+                                    </select>
                                 </div>
                             </div>
                             
@@ -401,7 +450,7 @@ const AdminDashboard = () => {
                                             <th>Member</th>
                                             <th>Account Status</th>
                                             <th>Role</th>
-                                            <th>Last Login</th>
+                                            <th>Joined</th>
                                             <th>Security</th>
                                         </tr>
                                     </thead>
@@ -410,7 +459,7 @@ const AdminDashboard = () => {
                                             <tr key={u._id} style={styles.tr}>
                                                 <td>
                                                     <div style={styles.userCell}>
-                                                        <div style={styles.userAvatarSmall}>{u.name[0]}</div>
+                                                        <div style={styles.userAvatarSmall}>{(u.name || u.email || 'U').charAt(0).toUpperCase()}</div>
                                                         <div>
                                                             <p style={styles.userName}>{u.name}</p>
                                                             <p style={styles.userEmail}>{u.email}</p>
@@ -429,7 +478,7 @@ const AdminDashboard = () => {
                                                 <td>
                                                     <span style={styles.roleBadge}>{u.role}</span>
                                                 </td>
-                                                <td>{new Date().toLocaleDateString()}</td>
+                                                <td>{u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-IN') : 'N/A'}</td>
                                                 <td>
                                                     <button 
                                                         onClick={() => handleBlockToggle(u._id)}

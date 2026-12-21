@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Home from './pages/Home';
@@ -9,6 +9,7 @@ import DonorWall from './pages/DonorWall';
 import Leaderboard from './pages/Leaderboard';
 import Favorites from './pages/Favorites';
 import Profile from './pages/Profile';
+import Notifications from './pages/Notifications';
 import Success from './pages/Success';
 import Failure from './pages/Failure';
 import History from './pages/History';
@@ -18,6 +19,7 @@ import OTPVerification from './pages/OTPVerification';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import Contact from './pages/Contact';
+import NotFound from './pages/NotFound';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminCampaigns from './pages/AdminCampaigns';
 import AdminAnalytics from './pages/AdminAnalytics';
@@ -45,9 +47,10 @@ function App() {
       <AuthProvider>
         <div className="App">
           <Navbar />
-          <main style={styles.main}>
+          <main className="app-main">
             <Routes>
               {/* Public Routes */}
+              <Route path="/" element={<Home />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/otp-verification" element={<OTPVerification />} />
@@ -59,8 +62,7 @@ function App() {
               <Route path="/leaderboard" element={<Leaderboard />} />
               <Route path="/contact" element={<Contact />} />
 
-              {/* User Protected Routes */}
-              <Route path="/" element={<Home />} />
+              {/* Authenticated User Routes */}
               <Route path="/profile" element={
                 <ProtectedRoute>
                   <Profile />
@@ -69,6 +71,11 @@ function App() {
               <Route path="/favorites" element={
                 <ProtectedRoute>
                   <Favorites />
+                </ProtectedRoute>
+              } />
+              <Route path="/notifications" element={
+                <ProtectedRoute>
+                  <Notifications />
                 </ProtectedRoute>
               } />
               <Route path="/payment-success" element={
@@ -92,12 +99,13 @@ function App() {
                 </ProtectedRoute>
               } />
 
-              {/* NGO Protected Routes */}
+              {/* Approved NGO Protected Routes (Single NGOLayout wrapper) */}
               <Route path="/ngo" element={
                 <NGORoute>
                   <NGOLayout />
                 </NGORoute>
               }>
+                <Route index element={<Navigate to="dashboard" replace />} />
                 <Route path="dashboard" element={<NGODashboard />} />
                 <Route path="documents" element={<NGODocuments />} />
                 <Route path="analytics" element={<NGOAnalytics />} />
@@ -121,6 +129,11 @@ function App() {
                   <AdminAnalytics />
                 </AdminRoute>
               } />
+              <Route path="/admin/ngo-management" element={
+                <AdminRoute>
+                  <AdminNGOManagement />
+                </AdminRoute>
+              } />
               <Route path="/admin/ngo-applications" element={
                 <AdminRoute>
                   <AdminNGOApplications />
@@ -141,6 +154,9 @@ function App() {
                   <AdminAuditLogs />
                 </AdminRoute>
               } />
+
+              {/* 404 Catch-All Route */}
+              <Route path="*" element={<NotFound />} />
             </Routes>
           </main>
           <Footer />
@@ -149,12 +165,5 @@ function App() {
     </Router>
   );
 }
-
-const styles = {
-  main: {
-    padding: '0 2rem',
-    minHeight: '80vh'
-  }
-};
 
 export default App;

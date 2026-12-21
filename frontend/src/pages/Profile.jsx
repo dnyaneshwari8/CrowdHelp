@@ -1,6 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { fetchUserProfile, updateUserProfile, downloadCertificate, changePassword } from '../services/api';
+import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import {
+    fetchUserProfile,
+    updateUserProfile,
+    downloadCertificate,
+    fetchCertificates,
+    changePassword
+} from '../services/api';
 import Spinner from '../components/Spinner';
 import { getImageUrl } from '../utils/imageHelper';
 import { 
@@ -27,9 +34,12 @@ import {
 import { useAuth } from '../context/AuthContext';
 
 const Profile = () => {
-    const { logoutUser } = useAuth();
+    const { logoutUser, setUser } = useAuth();
+    const navigate = useNavigate();
     const [profile, setProfile] = useState(null);
+    const [certificates, setCertificates] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
     const [isEditing, setIsEditing] = useState(false);
     const [isChangingPassword, setIsChangingPassword] = useState(false);
     const [formData, setFormData] = useState({ name: '', phone: '' });
@@ -42,11 +52,16 @@ const Profile = () => {
 
     const loadProfile = async () => {
         try {
-            const res = await fetchUserProfile();
+            const [res, certRes] = await Promise.all([
+                fetchUserProfile(),
+                fetchCertificates().catch(() => ({ data: { certificates: [] } }))
+            ]);
             setProfile(res.data);
-            setFormData({ name: res.data.user.name, phone: res.data.user.phone });
-        } catch (error) {
-            console.error('Error loading profile:', error);
+            setCertificates(certRes?.data?.certificates || []);
+            setFormData({ name: res.data.user.name || '', phone: res.data.user.phone || '' });
+            setUser(res.data.user);
+        } catch (err) {
+            setError(err.response?.data?.message || 'Error loading profile.');
         } finally {
             setLoading(false);
         }
@@ -90,13 +105,19 @@ const Profile = () => {
     };
 
     if (loading) return <Spinner />;
-    if (!profile) return null;
+    if (error || !profile) {
+        return (
+            <div className="container" style={{ padding: '6rem 1.5rem', textAlign: 'center' }}>
+                <h2>{error || 'Unable to load profile'}</h2>
+            </div>
+        );
+    }
 
     const stats = [
-        { label: 'Total Donated', value: `₹${profile.stats.totalDonated.toLocaleString()}`, icon: <IndianRupee size={20}/>, color: '#34a853' },
-        { label: 'Campaigns Supported', value: profile.stats.count, icon: <Heart size={20}/>, color: '#ea4335' },
-        { label: 'Certificates', value: profile.user.certificates.length, icon: <Award size={20}/>, color: 'var(--primary)' },
-        { label: 'Impact Rank', value: '#12', icon: <Trophy size={20}/>, color: '#fbbc04' },
+        { label: 'Total Donated', value: `₹${(profile.stats?.totalDonated || 0).toLocaleString('en-IN')}`, icon: <IndianRupee size={20}/>, color: '#34a853' },
+        { label: 'Donations Made', value: profile.stats?.count || 0, icon: <Heart size={20}/>, color: '#ea4335' },
+        { label: 'Certificates', value: certificates.length, icon: <Award size={20}/>, color: 'var(--primary)' },
+        { label: 'Impact Rank', value: profile.stats?.rank ? `#${profile.stats.rank}` : 'Unranked', icon: <Trophy size={20}/>, color: '#fbbc04' },
     ];
 
     return (
@@ -114,7 +135,7 @@ const Profile = () => {
                             {isEditing && (
                                 <label style={styles.cameraBtn}>
                                     <Camera size={16} />
-                                    <input type="file" onChange={(e) => setImage(e.target.files[0])} style={{ display: 'none' }} />
+                                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImage(e.target.files[0])} style={{ display: 'none' }} />
                                 </label>
                             )}
                         </div>
@@ -180,17 +201,24 @@ const Profile = () => {
                         <div className="card" style={styles.sectionCard}>
                             <div style={styles.sectionHeader}>
                                 <h2 style={styles.sectionTitle}><Award size={20} color="var(--primary)"/> Impact Certificates</h2>
-                                <span style={styles.countBadge}>{profile.user.certificates.length} Total</span>
+                                <span style={styles.countBadge}>{certificates.length} Total</span>
                             </div>
                             <div style={styles.certList}>
-                                {profile.user.certificates.length > 0 ? profile.user.certificates.map(certId => (
-                                    <div key={certId} style={styles.certItem}>
+                                {certificates.length > 0 ? certificates.map(cert => (
+                                    <div key={cert._id} style={styles.certItem}>
                                         <div style={styles.certIcon}><CheckCircle2 size={24} color="var(--success)"/></div>
                                         <div style={{flex: 1}}>
-                                            <p style={styles.certName}>Donation Acknowledgment</p>
-                                            <p style={styles.certMeta}>Issued on {new Date().toLocaleDateString()}</p>
+                                            <p style={styles.certName}>{cert.campaignId?.title || 'Donation Acknowledgment'}</p>
+                                            <p style={styles.certMeta}>
+                                                ₹{(cert.amount || 0).toLocaleString('en-IN')} • Issued on {new Date(cert.createdAt).toLocaleDateString('en-IN')}
+                                            </p>
                                         </div>
-                                        <button onClick={() => downloadCertificate(certId)} style={styles.downloadBtn}>
+                                        <button
+                                            type="button"
+                                            onClick={() => downloadCertificate(cert._id).catch(() => alert('Unable to download certificate.'))}
+                                            style={styles.downloadBtn}
+                                            title="Download Certificate"
+                                        >
                                             <Download size={18} />
                                         </button>
                                     </div>
@@ -214,7 +242,7 @@ const Profile = () => {
                                             <p style={styles.favTitle}>{fav.title}</p>
                                             <p style={styles.favCategory}>{fav.category}</p>
                                         </div>
-                                        <button onClick={() => window.location.href = `/campaigns/${fav._id}`} style={styles.viewBtn}>
+                                        <button type="button" onClick={() => navigate(`/campaigns/${fav._id}`)} style={styles.viewBtn}>
                                             View <ArrowUpRight size={16}/>
                                         </button>
                                     </div>
@@ -263,8 +291,8 @@ const Profile = () => {
 
                         <div className="card" style={styles.supportCard}>
                             <h3 style={styles.sideTitle}>Need Help?</h3>
-                            <p style={styles.sideText}>Our support team is available 24/7 for any donation or platform issues.</p>
-                            <button className="btn btn-secondary" style={{width: '100%'}}>Contact Support</button>
+                            <p style={styles.sideText}>Our support team is available for any donation or platform questions.</p>
+                            <button type="button" onClick={() => navigate('/contact')} className="btn btn-secondary" style={{width: '100%'}}>Contact Support</button>
                         </div>
                     </div>
                 </div>

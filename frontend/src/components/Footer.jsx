@@ -52,10 +52,9 @@ const Footer = () => {
                             Empowering change through community-driven crowdfunding. Support verified causes and NGOs globally.
                         </p>
                         <div style={styles.socials}>
-                            <a href="#" style={styles.socialLink}><Facebook size={20}/></a>
-                            <a href="#" style={styles.socialLink}><Twitter size={20}/></a>
-                            <a href="#" style={styles.socialLink}><Instagram size={20}/></a>
-                            <a href="#" style={styles.socialLink}><Linkedin size={20}/></a>
+                            <Link to="/donor-wall" style={styles.socialLink} title="Donor Wall"><Heart size={18}/></Link>
+                            <Link to="/campaigns" style={styles.socialLink} title="Campaigns"><ArrowRight size={18}/></Link>
+                            <Link to="/contact" style={styles.socialLink} title="Contact"><Mail size={18}/></Link>
                         </div>
                     </div>
 
@@ -74,23 +73,22 @@ const Footer = () => {
                     <div style={styles.linksSection}>
                         <h4 style={styles.title}>Support</h4>
                         <ul style={styles.list}>
-                            <li><Link to="/about" style={styles.link}>About Us</Link></li>
-                            <li><Link to="/contact" style={styles.link}>Contact</Link></li>
-                            <li><Link to="/privacy" style={styles.link}>Privacy Policy</Link></li>
-                            <li><Link to="/terms" style={styles.link}>Terms of Service</Link></li>
+                            <li><Link to="/contact" style={styles.link}>Contact Support</Link></li>
+                            <li><Link to="/donations" style={styles.link}>My Donations</Link></li>
+                            <li><Link to="/favorites" style={styles.link}>Saved Campaigns</Link></li>
+                            <li><Link to="/notifications" style={styles.link}>Notifications</Link></li>
                         </ul>
                     </div>
 
-                    {/* Newsletter */}
+                    {/* Info */}
                     <div style={styles.newsletter}>
-                        <h4 style={styles.title}>Stay Updated</h4>
-                        <p style={styles.newsletterText}>Join our newsletter to receive impact stories and new campaign updates.</p>
-                        <div style={styles.inputGroup}>
-                            <input type="email" placeholder="Email address" style={styles.input} />
-                            <button style={styles.btn}>
-                                <ArrowRight size={20} />
-                            </button>
-                        </div>
+                        <h4 style={styles.title}>Stay Connected</h4>
+                        <p style={styles.newsletterText}>
+                            Browse verified campaigns and track real-time impact directly from your CrowdHelp dashboard.
+                        </p>
+                        <Link to="/campaigns" className="btn btn-primary" style={{ textDecoration: 'none' }}>
+                            Explore Campaigns <ArrowRight size={18} />
+                        </Link>
                     </div>
                 </div>
 

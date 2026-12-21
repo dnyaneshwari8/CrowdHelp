@@ -29,24 +29,24 @@ const AdminCampaignApproval = () => {
         if (!window.confirm('Approve this campaign?')) return;
         try {
             await approveCampaign(id);
-            alert('Campaign approved and live!');
             setSelectedCampaign(null);
+            setRemarks('');
             loadPending();
         } catch (error) {
-            alert('Approval failed');
+            alert(error.response?.data?.message || 'Approval failed');
         }
     };
 
     const handleReject = async (id) => {
-        if (!remarks) return alert('Please provide remarks for rejection');
+        if (!remarks.trim()) return alert('Please provide remarks for rejection');
         if (!window.confirm('Reject this campaign?')) return;
         try {
-            await rejectCampaign(id, remarks);
-            alert('Campaign rejected');
+            await rejectCampaign(id, remarks.trim());
             setSelectedCampaign(null);
+            setRemarks('');
             loadPending();
         } catch (error) {
-            alert('Rejection failed');
+            alert(error.response?.data?.message || 'Rejection failed');
         }
     };
 
@@ -82,7 +82,7 @@ const AdminCampaignApproval = () => {
                                 </div>
                             </div>
 
-                            <button onClick={() => setSelectedCampaign(campaign)} style={styles.reviewBtn}>
+                            <button onClick={() => { setRemarks(''); setSelectedCampaign(campaign); }} style={styles.reviewBtn}>
                                 <Info size={16}/> Review Details
                             </button>
                         </div>
@@ -98,7 +98,7 @@ const AdminCampaignApproval = () => {
                     <div className="card" style={styles.modal}>
                         <div style={styles.modalHeader}>
                             <h2>Campaign Review</h2>
-                            <button onClick={() => setSelectedCampaign(null)} style={styles.closeBtn}><X size={20}/></button>
+                            <button onClick={() => { setSelectedCampaign(null); setRemarks(''); }} style={styles.closeBtn}><X size={20}/></button>
                         </div>
                         
                         <div style={styles.modalBody}>

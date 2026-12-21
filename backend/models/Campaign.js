@@ -21,11 +21,13 @@ const campaignSchema = new mongoose.Schema({
     },
     goalAmount: {
         type: Number,
-        required: [true, 'Please provide a goal amount']
+        required: [true, 'Please provide a goal amount'],
+        min: [1, 'Goal amount must be greater than zero']
     },
     currentAmount: {
         type: Number,
-        default: 0
+        default: 0,
+        min: [0, 'Current amount cannot be negative']
     },
     status: {
         type: String,

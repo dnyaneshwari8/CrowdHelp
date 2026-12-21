@@ -1,6 +1,23 @@
 const User = require('../models/User');
 const Campaign = require('../models/Campaign');
 const Donation = require('../models/Donation');
+const NGOApplication = require('../models/NGOApplication');
+const { sanitizeUrl } = require('../utils/sanitize');
+const { resolveUploadedFileUrl, cleanupRequestFiles } = require('../utils/multerConfig');
+
+/**
+ * Masks anonymous donor identity before sending donation records to NGO views
+ */
+const maskDonationForNGO = (donation) => {
+    const obj = donation.toObject ? donation.toObject() : { ...donation };
+    delete obj.razorpay_signature;
+    if (obj.isAnonymous) {
+        obj.donorName = 'Anonymous Donor';
+        obj.donorEmail = 'Hidden (Anonymous)';
+        obj.userId = null;
+    }
+    return obj;
+};
 
 /**
  * Get NGO dashboard stats
@@ -12,24 +29,62 @@ exports.getDashboardStats = async (req, res) => {
         const totalCampaigns = await Campaign.countDocuments({ createdBy: ngoId });
         const activeCampaigns = await Campaign.countDocuments({ createdBy: ngoId, status: 'APPROVED' });
 
-        // Monthly stats for growth calculation
         const now = new Date();
         const startOfCurrentMonth = new Date(now.getFullYear(), now.getMonth(), 1);
         const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
 
-        const currentMonthStats = await Donation.aggregate([
-            { $match: { ngoId: ngoId, status: 'completed', createdAt: { $gte: startOfCurrentMonth } } },
-            { $group: { _id: null, amount: { $sum: '$amount' }, count: { $sum: 1 } } }
-        ]);
-
-        const lastMonthStats = await Donation.aggregate([
-            { $match: { ngoId: ngoId, status: 'completed', createdAt: { $gte: startOfLastMonth, $lt: startOfCurrentMonth } } },
-            { $group: { _id: null, amount: { $sum: '$amount' }, count: { $sum: 1 } } }
-        ]);
+        const [currentMonthStats, lastMonthStats, donationStats, campaignPerformance, rawRecentDonations, trend] =
+            await Promise.all([
+                Donation.aggregate([
+                    { $match: { ngoId, status: 'completed', createdAt: { $gte: startOfCurrentMonth } } },
+                    { $group: { _id: null, amount: { $sum: '$amount' }, count: { $sum: 1 } } }
+                ]),
+                Donation.aggregate([
+                    { $match: { ngoId, status: 'completed', createdAt: { $gte: startOfLastMonth, $lt: startOfCurrentMonth } } },
+                    { $group: { _id: null, amount: { $sum: '$amount' }, count: { $sum: 1 } } }
+                ]),
+                Donation.aggregate([
+                    { $match: { ngoId, status: 'completed' } },
+                    {
+                        $group: {
+                            _id: null,
+                            totalAmount: { $sum: '$amount' },
+                            count: { $sum: 1 },
+                            uniqueDonors: { $addToSet: '$userId' }
+                        }
+                    }
+                ]),
+                Campaign.find({ createdBy: ngoId })
+                    .select('title currentAmount goalAmount status image endDate')
+                    .sort('-currentAmount')
+                    .limit(5),
+                Donation.find({ ngoId, status: 'completed' })
+                    .select('-razorpay_signature')
+                    .sort('-createdAt')
+                    .limit(5)
+                    .populate('userId', 'name email')
+                    .populate('campaignId', 'title'),
+                Donation.aggregate([
+                    {
+                        $match: {
+                            ngoId,
+                            status: 'completed',
+                            createdAt: { $gte: new Date(now.getFullYear(), now.getMonth() - 5, 1) }
+                        }
+                    },
+                    {
+                        $group: {
+                            _id: { month: { $month: '$createdAt' }, year: { $year: '$createdAt' } },
+                            amount: { $sum: '$amount' }
+                        }
+                    },
+                    { $sort: { '_id.year': 1, '_id.month': 1 } }
+                ])
+            ]);
 
         const currentMonthAmount = currentMonthStats.length > 0 ? currentMonthStats[0].amount : 0;
         const lastMonthAmount = lastMonthStats.length > 0 ? lastMonthStats[0].amount : 0;
-        
+
         let growth = 0;
         if (lastMonthAmount > 0) {
             growth = ((currentMonthAmount - lastMonthAmount) / lastMonthAmount) * 100;
@@ -37,64 +92,25 @@ exports.getDashboardStats = async (req, res) => {
             growth = 100;
         }
 
-        const donationStats = await Donation.aggregate([
-            { $match: { ngoId: ngoId, status: 'completed' } },
-            {
-                $group: {
-                    _id: null,
-                    totalAmount: { $sum: '$amount' },
-                    count: { $sum: 1 },
-                    uniqueDonors: { $addToSet: '$userId' }
-                }
-            }
-        ]);
-
-        const uniqueDonorCount = donationStats.length > 0 ? donationStats[0].uniqueDonors.length : 0;
-
-        const campaignPerformance = await Campaign.find({ createdBy: ngoId })
-            .select('title currentAmount goalAmount status image')
-            .sort('-currentAmount')
-            .limit(5);
-
-        // Recent Donations
-        const recentDonations = await Donation.find({ ngoId, status: 'completed' })
-            .sort('-createdAt')
-            .limit(5)
-            .populate('userId', 'name email')
-            .populate('campaignId', 'title');
-
-        // Monthly Trend (Last 6 months)
-        const sixMonthsAgo = new Date();
-        sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-        
-        const trend = await Donation.aggregate([
-            { $match: { ngoId, status: 'completed', createdAt: { $gte: sixMonthsAgo } } },
-            {
-                $group: {
-                    _id: { month: { $month: '$createdAt' }, year: { $year: '$createdAt' } },
-                    amount: { $sum: '$amount' }
-                }
-            },
-            { $sort: { '_id.year': 1, '_id.month': 1 } }
-        ]);
-
         res.status(200).json({
             status: 'success',
             data: {
+                organizationName: req.user.organizationName || req.user.name,
                 totalCampaigns,
                 activeCampaigns,
                 totalDonations: donationStats.length > 0 ? donationStats[0].count : 0,
-                uniqueDonors: uniqueDonorCount,
+                uniqueDonors: donationStats.length > 0 ? donationStats[0].uniqueDonors.length : 0,
                 totalAmountRaised: donationStats.length > 0 ? donationStats[0].totalAmount : 0,
-                monthlyGrowth: growth.toFixed(1),
+                monthlyGrowth: Number(growth.toFixed(1)),
                 currentMonthDonations: currentMonthStats.length > 0 ? currentMonthStats[0].count : 0,
                 campaignPerformance,
-                recentDonations,
+                recentDonations: rawRecentDonations.map(maskDonationForNGO),
                 trend
             }
         });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error('getDashboardStats Error:', error.message);
+        res.status(500).json({ status: 'error', message: 'Failed to load NGO dashboard stats.' });
     }
 };
 
@@ -104,111 +120,103 @@ exports.getDashboardStats = async (req, res) => {
 exports.getNGOAnalytics = async (req, res) => {
     try {
         const ngoId = req.user._id;
-
         const sixMonthsAgo = new Date();
         sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
 
-        // Monthly Trend
-        const monthlyTrend = await Donation.aggregate([
-            { 
-                $match: { 
-                    ngoId: ngoId, 
-                    status: 'completed', 
-                    createdAt: { $gte: sixMonthsAgo } 
-                } 
-            },
-            {
-                $group: {
-                    _id: { 
-                        month: { $month: '$createdAt' }, 
-                        year: { $year: '$createdAt' } 
-                    },
-                    amount: { $sum: '$amount' }
-                }
-            },
-            { $sort: { '_id.year': 1, '_id.month': 1 } }
+        const [monthlyTrend, categoryDist, performance] = await Promise.all([
+            Donation.aggregate([
+                { $match: { ngoId, status: 'completed', createdAt: { $gte: sixMonthsAgo } } },
+                {
+                    $group: {
+                        _id: { month: { $month: '$createdAt' }, year: { $year: '$createdAt' } },
+                        amount: { $sum: '$amount' }
+                    }
+                },
+                { $sort: { '_id.year': 1, '_id.month': 1 } }
+            ]),
+            Campaign.aggregate([
+                { $match: { createdBy: ngoId } },
+                { $group: { _id: '$category', count: { $sum: 1 } } }
+            ]),
+            Campaign.find({ createdBy: ngoId })
+                .sort('-currentAmount')
+                .limit(5)
+                .select('title currentAmount goalAmount')
         ]);
-
-        // Category Distribution
-        const categoryDist = await Campaign.aggregate([
-            { $match: { createdBy: req.user._id } },
-            {
-                $group: {
-                    _id: '$category',
-                    count: { $sum: 1 }
-                }
-            }
-        ]);
-
-        // Campaign Performance (Top 5)
-        const performance = await Campaign.find({ createdBy: req.user._id })
-            .sort('-currentAmount')
-            .limit(5)
-            .select('title currentAmount goalAmount');
 
         res.status(200).json({
             status: 'success',
-            data: { 
+            data: {
                 monthlyTrend: monthlyTrend || [],
                 categoryDist: categoryDist || [],
                 performance: performance || []
             }
         });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error('getNGOAnalytics Error:', error.message);
+        res.status(500).json({ status: 'error', message: 'Failed to load NGO analytics.' });
     }
 };
 
 /**
- * Update NGO profile details
+ * Update NGO profile details (explicit allowlist)
  */
 exports.updateNGOProfile = async (req, res) => {
     try {
-        const {
-            organizationName,
-            organizationDescription,
-            organizationPhone,
-            website
-        } = req.body;
+        const { organizationName, organizationDescription, organizationPhone, website } = req.body || {};
+        const updateData = {};
 
-        const updateData = {
-            organizationName,
-            organizationDescription,
-            organizationPhone,
-            website
-        };
-
+        if (organizationName !== undefined && String(organizationName).trim()) {
+            updateData.organizationName = String(organizationName).trim();
+        }
+        if (organizationDescription !== undefined) {
+            updateData.organizationDescription = String(organizationDescription).trim();
+        }
+        if (organizationPhone !== undefined) {
+            updateData.organizationPhone = String(organizationPhone).trim();
+        }
+        if (website !== undefined) {
+            updateData.website = sanitizeUrl(website);
+        }
         if (req.file) {
-            updateData.organizationLogo = req.file.path;
+            updateData.organizationLogo = await resolveUploadedFileUrl(req.file, 'crowdhelp_ngo_logos');
         }
 
-        const user = await User.findByIdAndUpdate(req.user.id, updateData, {
+        if (Object.keys(updateData).length === 0) {
+            return res.status(400).json({ status: 'fail', message: 'No valid fields provided to update.' });
+        }
+
+        const user = await User.findByIdAndUpdate(req.user._id, updateData, {
             new: true,
             runValidators: true
-        }).select('-password');
+        }).select('-password -otp -otpExpires -otpAttempts -resetTokenHash -resetTokenExpires -passwordChangedAt');
 
-        res.status(200).json({
-            status: 'success',
-            data: { user }
-        });
+        res.status(200).json({ status: 'success', data: { user } });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        cleanupRequestFiles(req);
+        console.error('updateNGOProfile Error:', error.message);
+        res.status(500).json({ status: 'error', message: 'Failed to update NGO profile.' });
     }
 };
 
 /**
- * Get donations received for NGO campaigns
+ * Get donations received for NGO campaigns (anonymous donor privacy preserved)
  */
 exports.getDonationsReceived = async (req, res) => {
     try {
         const donations = await Donation.find({ ngoId: req.user._id, status: 'completed' })
+            .select('-razorpay_signature')
             .sort('-createdAt')
             .populate('campaignId', 'title')
             .populate('userId', 'name email');
-        
-        res.status(200).json({ status: 'success', data: { donations } });
+
+        res.status(200).json({
+            status: 'success',
+            data: { donations: donations.map(maskDonationForNGO) }
+        });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error('getDonationsReceived Error:', error.message);
+        res.status(500).json({ status: 'error', message: 'Failed to load NGO donations.' });
     }
 };
 
@@ -217,10 +225,11 @@ exports.getDonationsReceived = async (req, res) => {
  */
 exports.getMyCampaigns = async (req, res) => {
     try {
-        const campaigns = await Campaign.find({ createdBy: req.user.id }).sort('-createdAt');
+        const campaigns = await Campaign.find({ createdBy: req.user._id }).sort('-createdAt');
         res.status(200).json({ status: 'success', data: { campaigns } });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error('getMyCampaigns Error:', error.message);
+        res.status(500).json({ status: 'error', message: 'Failed to load NGO campaigns.' });
     }
 };
 
@@ -229,23 +238,13 @@ exports.getMyCampaigns = async (req, res) => {
  */
 exports.getNGODocuments = async (req, res) => {
     try {
-        const NGOApplication = require('../models/NGOApplication');
         const applications = await NGOApplication.find({ userId: req.user._id }).sort('-createdAt');
-        
         res.status(200).json({
             status: 'success',
             data: { applications }
         });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error('getNGODocuments Error:', error.message);
+        res.status(500).json({ status: 'error', message: 'Failed to load NGO documents.' });
     }
-};
-
-module.exports = {
-    getDashboardStats: exports.getDashboardStats,
-    getNGOAnalytics: exports.getNGOAnalytics,
-    getMyCampaigns: exports.getMyCampaigns,
-    getDonationsReceived: exports.getDonationsReceived,
-    updateNGOProfile: exports.updateNGOProfile,
-    getNGODocuments: exports.getNGODocuments
 };

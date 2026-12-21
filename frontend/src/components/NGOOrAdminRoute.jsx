@@ -8,8 +8,14 @@ const NGOOrAdminRoute = ({ children }) => {
 
     if (loading) return <Spinner />;
 
-    if (!user || (user.role !== 'ADMIN' && (user.role !== 'NGO' || user.ngoStatus !== 'APPROVED'))) {
-        return <Navigate to="/" />;
+    if (!user) {
+        return <Navigate to="/login" replace />;
+    }
+
+    const isAllowed = user.role === 'ADMIN' || (user.role === 'NGO' && user.ngoStatus === 'APPROVED');
+
+    if (!isAllowed) {
+        return <Navigate to="/" replace />;
     }
 
     return children;

@@ -43,12 +43,13 @@ const AdminSupport = () => {
         }
     };
 
-    const filteredMessages = messages.filter(msg => {
+    const filteredMessages = messages.filter((msg) => {
+        const q = searchTerm.toLowerCase();
         const matchesFilter = filter === 'ALL' || msg.status === filter;
-        const matchesSearch = 
-            msg.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            msg.subject.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            msg.email.toLowerCase().includes(searchTerm.toLowerCase());
+        const matchesSearch =
+            (msg.name || '').toLowerCase().includes(q) ||
+            (msg.subject || '').toLowerCase().includes(q) ||
+            (msg.email || '').toLowerCase().includes(q);
         return matchesFilter && matchesSearch;
     });
 
@@ -154,7 +155,7 @@ const AdminSupport = () => {
                                         Mark Resolved
                                     </button>
                                 )}
-                                <a href={`mailto:${msg.email}?subject=Re: ${msg.subject}`} style={styles.replyBtn}>
+                                <a href={`mailto:${encodeURIComponent(msg.email || '')}?subject=${encodeURIComponent(`Re: ${msg.subject || ''}`)}`} style={styles.replyBtn}>
                                     Reply via Email
                                 </a>
                             </div>

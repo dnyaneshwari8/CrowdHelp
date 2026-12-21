@@ -29,24 +29,24 @@ const AdminNGOApplications = () => {
         if (!window.confirm('Are you sure you want to approve this NGO?')) return;
         try {
             await approveNGO(id, remarks);
-            alert('NGO approved successfully');
             setSelectedApp(null);
+            setRemarks('');
             loadApplications();
         } catch (error) {
-            alert('Approval failed');
+            alert(error.response?.data?.message || 'Approval failed');
         }
     };
 
     const handleReject = async (id) => {
-        if (!remarks) return alert('Please provide remarks for rejection');
+        if (!remarks.trim()) return alert('Please provide remarks for rejection');
         if (!window.confirm('Are you sure you want to reject this NGO?')) return;
         try {
-            await rejectNGO(id, remarks);
-            alert('NGO rejected successfully');
+            await rejectNGO(id, remarks.trim());
             setSelectedApp(null);
+            setRemarks('');
             loadApplications();
         } catch (error) {
-            alert('Rejection failed');
+            alert(error.response?.data?.message || 'Rejection failed');
         }
     };
 
@@ -98,7 +98,7 @@ const AdminNGOApplications = () => {
                                     </span>
                                 </td>
                                 <td>
-                                    <button onClick={() => setSelectedApp(app)} style={styles.viewBtn}>
+                                    <button onClick={() => { setRemarks(''); setSelectedApp(app); }} style={styles.viewBtn}>
                                         <Eye size={16}/> View
                                     </button>
                                 </td>
@@ -115,12 +115,12 @@ const AdminNGOApplications = () => {
                     <div className="card" style={styles.modal}>
                         <div style={styles.modalHeader}>
                             <h2>Application Details</h2>
-                            <button onClick={() => setSelectedApp(null)} style={styles.closeBtn}><X size={20}/></button>
+                            <button onClick={() => { setSelectedApp(null); setRemarks(''); }} style={styles.closeBtn}><X size={20}/></button>
                         </div>
                         
                         <div style={styles.modalBody}>
                             <div style={styles.detailSection}>
-                                <img src={selectedApp.logo} alt="Logo" style={styles.logoPreview} />
+                                <img src={getImageUrl(selectedApp.logo)} alt="Logo" style={styles.logoPreview} />
                                 <div style={styles.mainInfo}>
                                     <h3>{selectedApp.organizationName}</h3>
                                     <p>{selectedApp.description}</p>
@@ -131,15 +131,22 @@ const AdminNGOApplications = () => {
                                 <div style={styles.infoBox}><strong>Reg No:</strong> {selectedApp.registrationNumber}</div>
                                 <div style={styles.infoBox}><strong>Email:</strong> {selectedApp.email}</div>
                                 <div style={styles.infoBox}><strong>Phone:</strong> {selectedApp.phone}</div>
-                                <div style={styles.infoBox}><strong>Website:</strong> <a href={selectedApp.website} target="_blank">{selectedApp.website}</a></div>
+                                <div style={styles.infoBox}>
+                                    <strong>Website:</strong>{' '}
+                                    {selectedApp.website ? (
+                                        <a href={selectedApp.website} target="_blank" rel="noopener noreferrer">{selectedApp.website}</a>
+                                    ) : 'Not provided'}
+                                </div>
                                 <div style={styles.infoBox} className="full-width"><strong>Address:</strong> {selectedApp.address}</div>
                             </div>
 
-                            <div style={styles.docs}>
-                                <a href={getImageUrl(selectedApp.certificate)} target="_blank" style={styles.docLink}>
-                                    <FileText size={20}/> View Registration Certificate (PDF) <ExternalLink size={16}/>
-                                </a>
-                            </div>
+                            {selectedApp.certificate && (
+                                <div style={styles.docs}>
+                                    <a href={getImageUrl(selectedApp.certificate)} target="_blank" rel="noopener noreferrer" style={styles.docLink}>
+                                        <FileText size={20}/> View Registration Certificate (PDF) <ExternalLink size={16}/>
+                                    </a>
+                                </div>
+                            )}
 
                             <div style={styles.remarksSection}>
                                 <label>Admin Remarks (Optional for approval, required for rejection)</label>

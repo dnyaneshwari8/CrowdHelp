@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { fetchCampaigns } from '../services/api';
 import CampaignCard from '../components/CampaignCard';
@@ -17,11 +18,14 @@ import {
 } from 'lucide-react';
 
 const Campaigns = () => {
+    const [searchParams] = useSearchParams();
+    const initialCategory = searchParams.get('category') || 'All';
     const [campaigns, setCampaigns] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
     const [pagination, setPagination] = useState({ total: 0, pages: 1, current: 1 });
     const [filters, setFilters] = useState({ 
-        category: 'All', 
+        category: initialCategory, 
         search: '', 
         sort: 'newest',
         page: 1 
@@ -34,16 +38,18 @@ const Campaigns = () => {
     useEffect(() => {
         const loadCampaigns = async () => {
             setLoading(true);
+            setError('');
             try {
                 const response = await fetchCampaigns(filters);
-                setCampaigns(response.data.campaigns);
+                setCampaigns(response?.data?.campaigns || []);
                 setPagination({
-                    total: response.total,
-                    pages: response.pages,
+                    total: response?.total || 0,
+                    pages: response?.pages || 1,
                     current: filters.page
                 });
-            } catch (error) {
-                console.error('Error fetching campaigns:', error);
+            } catch (err) {
+                setError(err.response?.data?.message || 'Error fetching campaigns.');
+                setCampaigns([]);
             } finally {
                 setLoading(false);
             }
@@ -88,10 +94,10 @@ const Campaigns = () => {
                                 placeholder="Search by title, NGO, or cause..." 
                                 style={styles.searchInput}
                                 value={filters.search}
-                                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                onChange={(e) => setFilters({ ...filters, search: e.target.value, page: 1 })}
                             />
                             {filters.search && (
-                                <button onClick={() => setFilters({...filters, search: ''})} style={styles.clearSearch}>
+                                <button onClick={() => setFilters({...filters, search: '', page: 1})} style={styles.clearSearch}>
                                     <X size={16}/>
                                 </button>
                             )}
@@ -178,6 +184,11 @@ const Campaigns = () => {
             {/* Results Section */}
             <section style={styles.resultsSection}>
                 <div className="container">
+                    {error && (
+                        <div style={{ background: 'rgba(234,67,53,0.1)', border: '1px solid var(--error)', color: 'var(--error)', padding: '0.9rem 1.2rem', borderRadius: '12px', marginBottom: '1.5rem' }}>
+                            {error}
+                        </div>
+                    )}
                     <div style={styles.resultsHeader}>
                         <div style={styles.countInfo}>
                             <Megaphone size={18} color="var(--primary)" />

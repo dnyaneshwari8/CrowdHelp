@@ -14,12 +14,19 @@ const Register = () => {
     });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [success, setSuccess] = useState('');
     const { loginUser } = useAuth();
     const navigate = useNavigate();
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
+        setSuccess('');
+
+        if (formData.name.trim().length < 2) {
+            setError('Please enter your full name (at least 2 characters).');
+            return;
+        }
 
         if (formData.password !== formData.confirmPassword) {
             setError('Passwords do not match');
@@ -33,15 +40,20 @@ const Register = () => {
 
         setLoading(true);
         try {
-            const response = await register(formData);
-            
-            // Auto login after instant registration
-            if (response.token && response.data?.user) {
-                loginUser(response.data.user, response.token);
-                alert('Account created successfully! Welcome to CrowdHelp.');
+            const response = await register({
+                name: formData.name.trim(),
+                email: formData.email.trim(),
+                phone: formData.phone.trim(),
+                password: formData.password,
+                confirmPassword: formData.confirmPassword
+            });
+
+            if (response?.data?.user) {
+                loginUser(response.data.user);
+                setSuccess('Account created successfully! Redirecting...');
                 navigate('/');
             } else {
-                alert('Registration successful! You can now log in.');
+                setSuccess('Registration successful! Redirecting to login...');
                 navigate('/login');
             }
         } catch (err) {
@@ -67,6 +79,13 @@ const Register = () => {
                 {error && (
                     <div style={styles.errorAlert}>
                         <span>{error}</span>
+                    </div>
+                )}
+
+                {success && (
+                    <div style={{ ...styles.instantBadge, color: 'var(--success)', borderColor: 'var(--success)', background: 'rgba(52,168,83,0.1)' }}>
+                        <CheckCircle2 size={16} />
+                        <span>{success}</span>
                     </div>
                 )}
                 

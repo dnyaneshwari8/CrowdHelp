@@ -10,10 +10,14 @@ const NGORoute = ({ children }) => {
 
     // Strictly allow ONLY approved NGOs.
     // Admins have their own separate dashboard.
+    if (!user) {
+        return <Navigate to="/login" replace />;
+    }
+
     const isApprovedNGO = user.role === 'NGO' && user.ngoStatus === 'APPROVED';
 
     if (!isApprovedNGO) {
-        return <Navigate to="/" />;
+        return <Navigate to="/apply-ngo" replace />;
     }
 
     return children;

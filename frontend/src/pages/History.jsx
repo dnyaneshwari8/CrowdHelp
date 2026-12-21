@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { fetchMyDonations, downloadReceipt, downloadCertificate } from '../services/api';
 import Spinner from '../components/Spinner';
@@ -16,8 +17,10 @@ import {
 } from 'lucide-react';
 
 const History = () => {
+    const navigate = useNavigate();
     const [donations, setDonations] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
     const [searchTerm, setSearchTerm] = useState('');
 
     useEffect(() => {
@@ -69,6 +72,12 @@ const History = () => {
                     </div>
                 </div>
 
+                {error && (
+                    <div style={{ background: 'rgba(234,67,53,0.1)', border: '1px solid var(--error)', color: 'var(--error)', padding: '0.9rem 1.2rem', borderRadius: '12px', marginBottom: '1.5rem' }}>
+                        {error}
+                    </div>
+                )}
+
                 {filteredDonations.length === 0 ? (
                     <motion.div 
                         initial={{ opacity: 0 }}
@@ -80,7 +89,7 @@ const History = () => {
                         <p style={styles.emptyText}>
                             {searchTerm ? "No results matching your search." : "You haven't made any donations yet. Your impact journey starts here!"}
                         </p>
-                        {!searchTerm && <button className="btn btn-primary" onClick={() => window.location.href='/campaigns'}>Explore Campaigns</button>}
+                        {!searchTerm && <button className="btn btn-primary" onClick={() => navigate('/campaigns')}>Explore Campaigns</button>}
                     </motion.div>
                 ) : (
                     <div style={styles.tableCard}>
@@ -133,7 +142,7 @@ const History = () => {
                                             <td style={{ ...styles.td, textAlign: 'right' }}>
                                                 <div style={styles.actions}>
                                                     <button 
-                                                        onClick={() => downloadReceipt(donation._id)}
+                                                        onClick={() => downloadReceipt(donation._id).catch(() => setError('Unable to download receipt.'))}
                                                         style={styles.actionBtn}
                                                         title="Download Receipt"
                                                     >
@@ -141,7 +150,7 @@ const History = () => {
                                                         <span>Receipt</span>
                                                     </button>
                                                     <button 
-                                                        onClick={() => downloadCertificate(donation._id)}
+                                                        onClick={() => downloadCertificate(donation._id).catch(() => setError('Unable to download certificate.'))}
                                                         style={{...styles.actionBtn, background: 'rgba(52, 168, 83, 0.1)', color: '#34a853'}}
                                                         title="Download Certificate"
                                                     >

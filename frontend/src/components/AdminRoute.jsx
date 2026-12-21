@@ -8,8 +8,12 @@ const AdminRoute = ({ children }) => {
 
     if (loading) return <Spinner />;
 
-    if (!user || user.role !== 'ADMIN') {
-        return <Navigate to="/" />;
+    if (!user) {
+        return <Navigate to="/login" replace />;
+    }
+
+    if (user.role !== 'ADMIN') {
+        return <Navigate to="/" replace />;
     }
 
     return children;
